@@ -425,6 +425,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" id="btnSyncTop" class="btn-top hidden">SYNC</button>
+        <button type="button" id="btnTabPiutang" class="btn-top">KASBON</button>
         <button type="button" id="btnOpenAdmin" class="btn-top">ADMIN</button>
       </div>
     </header>
@@ -471,6 +472,15 @@
         </div>
       </div>
     </main>
+    <!-- ============ TAB PIUTANG / KASBON ============ -->
+<section id="tabPiutang" class="hidden">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+    <h3 style="margin:0;">Daftar Kasbon &amp; Kurang Bayar</h3>
+    <button type="button" id="btnBackFromPiutang" class="btn-top">← Kasir</button>
+    <button type="button" id="btnMuatPiutang">Muat Ulang</button>
+  </div>
+  <div id="listPiutang"></div>
+</section>
 
     <!-- ================= LAYAR ADMIN ================= -->
     <section id="viewAdmin" class="hidden">
@@ -780,6 +790,33 @@
           <button type="button" id="btnMethodQris" class="btn-method">QRIS</button>
           <button type="button" id="btnMethodTransfer" class="btn-method">TRANSFER</button>
         </div>
+        <div class="field">
+        <label for="posisiBayar">Posisi Pembayaran</label>
+        <select id="posisiBayar">
+          <option value="LUNAS">Lunas</option>
+          <option value="KURANG_BAYAR">Kurang Bayar (DP)</option>
+          <option value="KASBON">Kasbon Penuh (Rp 0)</option>
+        </select>
+      </div>
+
+      <div id="wrapKasbon" class="hidden">
+        <div class="field">
+          <label for="namaPelanggan">Nama Pelanggan (Wajib)</label>
+          <input id="namaPelanggan" type="text" placeholder="Contoh: Bu Ani">
+        </div>
+        <div class="field">
+          <label for="bayarAwal">Bayar Awal / DP (Rp)</label>
+          <input id="bayarAwal" type="number" inputmode="numeric" min="0" placeholder="Contoh: 10000">
+        </div>
+        <div class="field">
+          <label for="jatuhTempoCatatan">Catatan / Janji Bayar (Opsional)</label>
+          <input id="jatuhTempoCatatan" type="text" placeholder="Contoh: Bayar hari Jumat / WA 08xx">
+        </div>
+        <div class="change-box">
+          <span id="infoSisaLabel">Sisa Tagihan</span>
+          <strong id="infoSisaBayar">Rp 0</strong>
+        </div>
+      </div>
 
         <div id="cashSection">
           <div class="field">
@@ -938,6 +975,47 @@
       </div>
     </div>
   </div>
+  <!-- ============ MODAL TERIMA CICILAN ============ -->
+<div id="modalCicilan" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="cicilJudul">Terima Pembayaran</h3>
+      <button type="button" id="btnCloseCicilan" class="btn-close">BATAL</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="cicilIdTrx">
+      <div class="field">
+        <label for="cicilNominal">Nominal Dibayar (Rp)</label>
+        <input id="cicilNominal" type="number" inputmode="numeric" min="1" placeholder="Contoh: 20000">
+      </div>
+      <div class="field">
+        <label for="cicilMetode">Metode Bayar</label>
+        <select id="cicilMetode">
+          <option value="TUNAI">TUNAI</option>
+          <option value="QRIS">QRIS</option>
+          <option value="TRANSFER">TRANSFER</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="cicilTanggal">Tanggal Bayar</label>
+        <input id="cicilTanggal" type="date">
+      </div>
+      <div class="field">
+        <label for="cicilPetugas">Petugas</label>
+        <select id="cicilPetugas">
+          <option value="Mama">Mama</option>
+          <option value="Adik">Adik</option>
+          <option value="Admin">Admin</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="cicilCatatan">Catatan (Opsional)</label>
+        <input id="cicilCatatan" type="text" placeholder="Contoh: Transfer BCA">
+      </div>
+      <button type="button" id="btnKirimCicilan" class="btn-pay" style="width:100%; margin-top:8px;">Simpan Pembayaran</button>
+    </div>
+  </div>
+</div>
 
   <script>
     (function () {
@@ -2017,13 +2095,30 @@
           return { sku: c.code, qty: c.qty, dealPrice: ln.dealPrice, reason: ln.isOverride ? c.overrideReason : 'Tidak Ada' };
         });
 
+        var posBayar = $('posisiBayar').value;
+        var totalPay = Number(($('payTotalDisplay').textContent || '').replace(/[^\d]/g, '')) || 0;
+        var namaPlg = $('namaPelanggan').value.trim();
+        var dpAwal = posBayar === 'KASBON' ? 0 : Number($('bayarAwal').value || 0);
+          if (posBayar !== 'LUNAS') {
+            if (!namaPlg) { alert('Nama pelanggan wajib diisi untuk Kasbon / Kurang Bayar.'); return; }
+            if (posBayar === 'KURANG_BAYAR' && (isNaN(dpAwal) || dpAwal < 0 || dpAwal >= totalPay)) {
+        alert('Bayar awal (DP) harus di bawah total tagihan. Jika dibayar penuh, pilih Lunas.');
+        return;
+      }
+    }
+
         var trxId = '';
         if (gasUrl) {
           setBusy(true, 'Menyimpan transaksi ke Google Sheets...');
           try {
-            var res = await gasPost({ action: 'saveTransaction', kasir: 'Kasir 1', method: payMethod, items: itemsPayload });
+            var res = await gasPost({ action: 'saveTransaction', kasir: 'Kasir 1', method: payMethod, items: itemsPayload, posisiBayar: posBayar, namaPelanggan: posBayar === 'LUNAS' ? 'Umum' : namaPlg, bayarAwal: posBayar === 'LUNAS' ? totalPay : dpAwal, jatuhTempoCatatan: posBayar === 'LUNAS' ? '' : $('jatuhTempoCatatan').value.trim() });
             applyServerState(res);
             trxId = res.trxId || 'TRX-OK';
+            $('posisiBayar').value = 'LUNAS';
+            $('namaPelanggan').value = '';
+            $('bayarAwal').value = '';
+            $('jatuhTempoCatatan').value = '';
+            $('wrapKasbon').classList.add('hidden');
           } catch (err) {
             setBusy(false);
             alert('Gagal menyimpan ke Google Sheets:\n' + err.message);
@@ -2084,6 +2179,7 @@
       $('btnOpenAdmin').addEventListener('click', function () {
         openPinModal(gasUrl ? 'Masukkan PIN Admin' : 'PIN Admin (Demo: 1234)', Boolean(gasUrl), function (pinVal) {
           sessionAdminPin = pinVal;
+          $('tabPiutang').classList.add('hidden');
           $('viewCashier').classList.add('hidden');
           $('viewAdmin').classList.remove('hidden');
           renderAdminAll();
@@ -2464,7 +2560,168 @@
           db = deepClone(DEFAULT_DATA); saveLocal(); cart = []; renderCart(); renderAdminAll();
         });
       });
+      /* ============ KASBON & PIUTANG ============ */
+    function fmtRpPiutang(n) {
+      return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    }
 
+    function escPiutang(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getTotalBayarAktif() {
+      return Number(($('payTotalDisplay').textContent || '').replace(/[^\d]/g, '')) || 0;
+    }
+
+    function hitungInfoKasbon() {
+      var total = getTotalBayarAktif();
+      var mode = $('posisiBayar').value;
+      var awal = mode === 'KASBON' ? 0 : Number($('bayarAwal').value || 0);
+      if (awal >= total) {
+        $('infoSisaLabel').textContent = 'Kembalian';
+        $('infoSisaBayar').textContent = fmtRpPiutang(awal - total);
+      } else {
+        $('infoSisaLabel').textContent = 'Sisa Tagihan';
+        $('infoSisaBayar').textContent = fmtRpPiutang(total - awal);
+      }
+    }
+
+    function aturPosisiBayarUI() {
+      var mode = $('posisiBayar').value;
+      var isNonLunas = mode !== 'LUNAS';
+      $('wrapKasbon').classList.toggle('hidden', !isNonLunas);
+      $('bayarAwal').disabled = (mode === 'KASBON');
+      if (mode === 'KASBON') $('bayarAwal').value = 0;
+      else if (isNonLunas && $('bayarAwal').value === '0') $('bayarAwal').value = '';
+
+      if (isNonLunas) {
+        $('cashSection').classList.add('hidden');
+      } else if ($('btnMethodCash').classList.contains('active')) {
+        $('cashSection').classList.remove('hidden');
+      }
+      hitungInfoKasbon();
+    }
+
+    $('posisiBayar').addEventListener('change', aturPosisiBayarUI);
+    $('bayarAwal').addEventListener('input', hitungInfoKasbon);
+
+    // Pastikan cashSection tetap tersembunyi saat pindah metode di mode Kasbon/DP
+    ['btnMethodCash', 'btnMethodQris', 'btnMethodTransfer'].forEach(function (id) {
+      $(id).addEventListener('click', function () {
+        setTimeout(aturPosisiBayarUI, 0);
+      });
+    });
+
+    async function muatPiutang() {
+      var wrap = $('listPiutang');
+      if (!gasUrl) {
+        wrap.innerHTML = '<p style="opacity:.7;">Mode Demo Lokal: hubungkan URL Google Sheets untuk melihat kasbon.</p>';
+        return;
+      }
+      setBusy(true, 'Memuat daftar kasbon...');
+      try {
+        var res = await gasPost({ action: 'daftar_piutang' });
+        var list = (res && Array.isArray(res.data)) ? res.data : [];
+        if (!list.length) {
+          wrap.innerHTML = '<p>Tidak ada kasbon aktif.</p>';
+          return;
+        }
+        wrap.innerHTML = list.map(function (item) {
+          var riwayatHtml = (item.riwayat_bayar && item.riwayat_bayar.length)
+            ? item.riwayat_bayar.map(function (b) {
+                return escPiutang(b.waktu_bayar) + ' — ' + fmtRpPiutang(b.nominal) +
+                  ' (' + escPiutang(b.metode) + ', ' + escPiutang(b.petugas) + ')';
+              }).join('<br>')
+            : 'Belum ada pembayaran';
+          return '<div style="border:1px solid #d1d5db; border-radius:10px; padding:12px; margin-bottom:10px; background:#fff;">' +
+            '<strong>' + escPiutang(item.nama_pelanggan) + '</strong> • ' + escPiutang(item.id_trx) +
+            ' (' + escPiutang(item.status_bayar) + ')<br>' +
+            'Total: ' + fmtRpPiutang(item.total_final) +
+            ' | Dibayar: ' + fmtRpPiutang(item.total_terbayar) +
+            ' | <b>Sisa: ' + fmtRpPiutang(item.sisa_tagihan) + '</b><br>' +
+            (item.jatuh_tempo_catatan ? '<small>Catatan: ' + escPiutang(item.jatuh_tempo_catatan) + '</small><br>' : '') +
+            '<small><b>Riwayat bayar:</b><br>' + riwayatHtml + '</small><br>' +
+            '<button type="button" class="btn-top" style="margin-top:8px;" ' +
+              'data-cicil="' + escPiutang(item.id_trx) + '" ' +
+              'data-nama="' + escPiutang(item.nama_pelanggan) + '" ' +
+              'data-sisa="' + Number(item.sisa_tagihan || 0) + '">Terima Bayar</button>' +
+          '</div>';
+        }).join('');
+      } catch (err) {
+        alert('Gagal memuat piutang:\n' + err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    $('btnTabPiutang').addEventListener('click', function () {
+      $('viewCashier').classList.add('hidden');
+      $('viewAdmin').classList.add('hidden');
+      $('tabPiutang').classList.remove('hidden');
+      muatPiutang();
+    });
+
+    $('btnBackFromPiutang').addEventListener('click', function () {
+      $('tabPiutang').classList.add('hidden');
+      $('viewCashier').classList.remove('hidden');
+    });
+
+    $('btnMuatPiutang').addEventListener('click', muatPiutang);
+
+    $('listPiutang').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-cicil]');
+      if (!btn) return;
+      var idTrx = btn.getAttribute('data-cicil');
+      var nama = btn.getAttribute('data-nama');
+      var sisa = Number(btn.getAttribute('data-sisa') || 0);
+      $('cicilJudul').textContent = nama + ' — ' + idTrx;
+      $('cicilIdTrx').value = idTrx;
+      $('cicilNominal').value = sisa;
+      $('cicilTanggal').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+      $('cicilCatatan').value = '';
+      $('modalCicilan').classList.remove('hidden');
+    });
+
+    $('btnCloseCicilan').addEventListener('click', function () {
+      $('modalCicilan').classList.add('hidden');
+    });
+
+    $('btnKirimCicilan').addEventListener('click', async function () {
+      var payload = {
+        action: 'catat_cicilan',
+        idTrx: $('cicilIdTrx').value,
+        nominal: Number($('cicilNominal').value),
+        metodeBayar: $('cicilMetode').value,
+        waktuBayar: $('cicilTanggal').value,
+        petugas: $('cicilPetugas').value,
+        catatan: $('cicilCatatan').value.trim()
+      };
+      if (isNaN(payload.nominal) || payload.nominal <= 0) {
+        alert('Nominal bayar harus lebih dari 0.');
+        return;
+      }
+      if (!confirm('Simpan pembayaran ' + fmtRpPiutang(payload.nominal) + ' (' + payload.metodeBayar + ') oleh ' + payload.petugas + '?')) {
+        return;
+      }
+      setBusy(true, 'Menyimpan pembayaran...');
+      try {
+        var res = await gasPost(payload);
+        var d = (res && res.data) ? res.data : {};
+        var msg = 'Tersimpan ' + fmtRpPiutang(d.nominal_disimpan) + ' (' + d.jenis + '). Sisa: ' + fmtRpPiutang(d.sisa_baru) + '.';
+        if (d.kembalian > 0) msg += '\nKembalian: ' + fmtRpPiutang(d.kembalian) + '.';
+        alert(msg);
+        $('modalCicilan').classList.add('hidden');
+        await muatPiutang();
+      } catch (err) {
+        alert('Gagal menyimpan pembayaran:\n' + err.message);
+      } finally {
+        setBusy(false);
+      }
+    });
       /* ============ INIT ============ */
       window.addEventListener('online', updateModeUI);
       window.addEventListener('offline', updateModeUI);
