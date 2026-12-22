@@ -1,0 +1,2741 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Kasir Internal" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Kasir Internal — Mode Orang Tua</title>
+
+  <!-- Data-URI Web App Manifest inline (PWA-ready: display standalone) -->
+  <link rel="manifest" href='data:application/manifest+json,{"name":"Kasir Internal — Mode Orang Tua","short_name":"Kasir POS","start_url":".","display":"standalone","background_color":"#F8FAFC","theme_color":"#059669","orientation":"portrait","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%27 rx=%2740%27 fill=%27%23059669%27/%3E%3Cpath d=%27M44 62h104v18H44zm0 32h104v18H44zm0 32h68v18H44z%27 fill=%27white%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
+
+  <!-- Font Inter untuk keterbacaan angka dan huruf yang tegas -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Library opsional pembaca barcode kamera (fallback jika BarcodeDetector tidak tersedia) -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+
+  <style>
+    /* =====================================================================
+       DESIGN TOKENS — MODE ORANG TUA (Kontras Tinggi, Ala Mesin ATM)
+       ===================================================================== */
+    :root {
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --emerald: #059669;
+      --emerald-dark: #047857;
+      --emerald-soft: #ECFDF5;
+      --emerald-border: #6EE7B7;
+      --red: #DC2626;
+      --red-dark: #B91C1C;
+      --red-soft: #FEF2F2;
+      --red-border: #FCA5A5;
+      --amber: #D97706;
+      --amber-dark: #B45309;
+      --amber-soft: #FFFBEB;
+      --amber-border: #FCD34D;
+      --blue: #1D4ED8;
+      --blue-soft: #EFF6FF;
+      --radius: 16px;
+      --radius-sm: 12px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
+      height: 100%;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      border: 2px solid transparent;
+      transition: transform 0.08s ease, background-color 0.12s ease, border-color 0.12s ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Minimal 16px agar iOS Safari tidak melakukan auto-zoom */
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 16px;
+      color: var(--text);
+      background: var(--surface);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      width: 100%;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.18);
+    }
+
+    /* Umpan balik bingkai berkedip raksasa (scan sukses / gagal) */
+    #flash-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 900;
+      border: 0 solid transparent;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    #flash-overlay.flash-success {
+      opacity: 1;
+      border: 10px solid var(--emerald);
+      background: rgba(5, 150, 105, 0.12);
+    }
+
+    #flash-overlay.flash-error {
+      opacity: 1;
+      border: 10px solid var(--red);
+      background: rgba(220, 38, 38, 0.14);
+    }
+
+    /* Spanduk Umpan Balik Raksasa di bagian atas */
+    #scan-banner {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-140%);
+      z-index: 950;
+      width: min(94vw, 560px);
+      padding: 16px 20px;
+      border-radius: var(--radius);
+      border: 3px solid var(--emerald);
+      background: var(--emerald);
+      color: #FFFFFF;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+      transition: transform 0.18s ease;
+      pointer-events: none;
+      text-align: center;
+    }
+
+    #scan-banner.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #scan-banner.error {
+      background: var(--red);
+      border-color: #7F1D1D;
+    }
+
+    #scan-banner-title {
+      font-size: 22px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+
+    #scan-banner-sub {
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 4px;
+      opacity: 0.96;
+    }
+
+    /* =====================================================================
+       LAYOUT UTAMA: MOBILE FULL-SCREEN / DESKTOP TERPUSAT + PANEL UJI
+       ===================================================================== */
+    .app-shell {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      min-height: 100dvh;
+      width: 100%;
+      background: var(--bg);
+    }
+
+    .pos-column {
+      width: 100%;
+      max-width: 600px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      position: relative;
+    }
+
+    /* Panel Uji Tembak Scanner di samping pada layar desktop */
+    .demo-sidebar {
+      display: none;
+      width: 320px;
+      flex-shrink: 0;
+      padding: 16px 16px 24px 0;
+      position: sticky;
+      top: 0;
+      height: 100dvh;
+      overflow-y: auto;
+    }
+
+    @media (min-width: 980px) {
+      .pos-column {
+        border-left: 1px solid var(--border);
+        border-right: 1px solid var(--border);
+        box-shadow: 0 0 24px rgba(15, 23, 42, 0.04);
+      }
+      .demo-sidebar {
+        display: block;
+      }
+      .mobile-demo-toggle {
+        display: none !important;
+      }
+    }
+
+    /* =====================================================================
+       HEADER MINIMALIS (Mode Kasir)
+       ===================================================================== */
+    .pos-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--surface);
+      border-bottom: 2px solid var(--border);
+      padding: calc(10px + var(--safe-top)) 14px 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-area {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 19px;
+      font-weight: 900;
+      color: var(--text);
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--emerald-dark);
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      display: inline-block;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-header {
+      min-height: 44px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-header.active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald-dark);
+    }
+
+    .btn-admin-lock {
+      background: #F1F5F9;
+      border-color: var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      padding: 0 9px;
+    }
+
+    /* =====================================================================
+       AREA AKSI SCAN UTAMA (Tombol Besar 58-64px)
+       ===================================================================== */
+    .scan-controls {
+      padding: 12px 14px 8px 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-big-action {
+      min-height: 62px;
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    .btn-camera {
+      background: var(--amber);
+      border-color: var(--amber-dark);
+      color: #FFFFFF;
+    }
+
+    .btn-camera:hover {
+      background: var(--amber-dark);
+    }
+
+    .btn-catalog {
+      background: var(--surface);
+      border-color: var(--text);
+      color: var(--text);
+    }
+
+    .btn-catalog:hover {
+      background: #F1F5F9;
+    }
+
+    .mobile-demo-bar {
+      padding: 0 14px 8px 14px;
+    }
+
+    .btn-demo-toggle {
+      width: 100%;
+      min-height: 44px;
+      border-radius: 12px;
+      background: var(--blue-soft);
+      border: 2px solid #93C5FD;
+      color: var(--blue);
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    /* =====================================================================
+       DAFTAR KERANJANG BELANJA
+       ===================================================================== */
+    .cart-area {
+      flex: 1;
+      padding: 6px 14px 200px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cart-empty {
+      background: var(--surface);
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    .cart-empty-icon {
+      font-size: 44px;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    .cart-empty-title {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .cart-empty-sub {
+      font-size: 15px;
+      line-height: 1.45;
+      font-weight: 600;
+    }
+
+    .cart-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cart-card.highlight {
+      border-color: var(--emerald);
+      background: var(--emerald-soft);
+    }
+
+    .cart-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .cart-item-name {
+      font-size: 19px;
+      font-weight: 900;
+      color: var(--text);
+      line-height: 1.25;
+    }
+
+    .cart-item-price {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .cart-item-subtotal {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--emerald-dark);
+      white-space: nowrap;
+      text-align: right;
+    }
+
+    .cart-card-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .qty-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-qty {
+      width: 56px;
+      height: 54px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      font-size: 28px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .btn-qty-plus {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald-dark);
+    }
+
+    .qty-display {
+      min-width: 46px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: 900;
+      color: var(--text);
+    }
+
+    .btn-delete-item {
+      min-height: 54px;
+      padding: 0 14px;
+      border-radius: 12px;
+      background: var(--red-soft);
+      border: 2px solid var(--red-border);
+      color: var(--red);
+      font-size: 15px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* =====================================================================
+       AREA BAWAH TETAP (THUMB ZONE) — TOTAL & SELESAI
+       ===================================================================== */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 600px;
+      background: var(--surface);
+      border-top: 3px solid var(--text);
+      padding: 12px 14px calc(12px + var(--safe-bottom)) 14px;
+      z-index: 60;
+      box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    @media (min-width: 980px) {
+      .bottom-bar {
+        left: calc(50% - 170px);
+      }
+    }
+
+    .total-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .total-label {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .total-amount {
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--emerald-dark);
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+
+    .bottom-buttons {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 10px;
+    }
+
+    .btn-cancel-tx {
+      min-height: 60px;
+      border-radius: var(--radius);
+      background: var(--red-soft);
+      border: 2px solid var(--red);
+      color: var(--red);
+      font-size: 15px;
+      font-weight: 900;
+      padding: 6px 8px;
+      line-height: 1.15;
+    }
+
+    .btn-pay-tx {
+      min-height: 60px;
+      border-radius: var(--radius);
+      background: var(--emerald);
+      border: 2px solid var(--emerald-dark);
+      color: #FFFFFF;
+      font-size: 19px;
+      font-weight: 900;
+      padding: 6px 12px;
+    }
+
+    .btn-pay-tx:hover:not(:disabled) {
+      background: var(--emerald-dark);
+    }
+
+    /* =====================================================================
+       PANEL UJI TEMBAK SCANNER (SIDEBAR DESKTOP & LACI MOBILE)
+       ===================================================================== */
+    .demo-panel-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .demo-panel-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--text);
+      margin: 0 0 6px 0;
+    }
+
+    .demo-panel-desc {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin: 0 0 12px 0;
+      line-height: 1.4;
+    }
+
+    .demo-btn-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn-sim-scan {
+      width: 100%;
+      min-height: 52px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      padding: 8px 12px;
+      text-align: left;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .btn-sim-scan:hover {
+      border-color: var(--emerald);
+      background: var(--emerald-soft);
+    }
+
+    .btn-sim-error {
+      background: var(--red-soft);
+      border-color: var(--red-border);
+      color: var(--red);
+    }
+
+    .btn-sim-error:hover {
+      border-color: var(--red);
+      background: #FEE2E2;
+    }
+
+    .sim-code {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    /* =====================================================================
+       MODAL UMUM (Kamera, Katalog, Konfirmasi, Pembayaran, PIN, Sukses)
+       ===================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      z-index: 500;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    @media (min-width: 640px) {
+      .modal-backdrop {
+        align-items: center;
+        padding: 16px;
+      }
+    }
+
+    .modal-sheet {
+      background: var(--surface);
+      width: 100%;
+      max-width: 580px;
+      max-height: 92dvh;
+      border-radius: 20px 20px 0 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 2px solid var(--border);
+    }
+
+    @media (min-width: 640px) {
+      .modal-sheet {
+        border-radius: 20px;
+      }
+    }
+
+    .modal-header {
+      padding: 14px 16px;
+      border-bottom: 2px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+    }
+
+    .modal-title {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .btn-close-modal {
+      min-height: 48px;
+      padding: 0 14px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 900;
+    }
+
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .modal-footer {
+      padding: 12px 16px calc(12px + var(--safe-bottom)) 16px;
+      border-top: 2px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      gap: 10px;
+    }
+
+    /* Katalog Barang Grid Besar */
+    .catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 390px) {
+      .catalog-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .catalog-item-btn {
+      background: var(--surface);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 14px 12px;
+      text-align: left;
+      min-height: 92px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .catalog-item-btn:hover {
+      border-color: var(--emerald);
+      background: var(--emerald-soft);
+    }
+
+    .catalog-item-name {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--text);
+      line-height: 1.25;
+    }
+
+    .catalog-item-price {
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--emerald-dark);
+    }
+
+    .catalog-item-meta {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    /* Kamera Pemindai */
+    #camera-viewport {
+      width: 100%;
+      min-height: 240px;
+      background: #0F172A;
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    #camera-video {
+      width: 100%;
+      height: 100%;
+      max-height: 300px;
+      object-fit: cover;
+    }
+
+    .camera-mode-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .btn-mode {
+      min-height: 50px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .btn-mode.selected {
+      background: var(--amber-soft);
+      border-color: var(--amber);
+      color: var(--amber-dark);
+    }
+
+    /* Pembayaran */
+    .pay-total-box {
+      background: var(--emerald-soft);
+      border: 2px solid var(--emerald);
+      border-radius: var(--radius);
+      padding: 16px;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    .pay-total-amount {
+      font-size: 36px;
+      font-weight: 900;
+      color: var(--emerald-dark);
+    }
+
+    .method-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .btn-method {
+      min-height: 60px;
+      border-radius: var(--radius);
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .btn-method.selected {
+      background: var(--emerald);
+      border-color: var(--emerald-dark);
+      color: #FFFFFF;
+    }
+
+    .quick-cash-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0 14px 0;
+    }
+
+    .btn-quick-cash {
+      min-height: 54px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .change-box {
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 14px;
+      text-align: center;
+      margin-top: 12px;
+    }
+
+    .change-box.kurang {
+      background: var(--red-soft);
+      border-color: var(--red);
+    }
+
+    .change-box.cukup {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+    }
+
+    .change-amount {
+      font-size: 30px;
+      font-weight: 900;
+      margin-top: 4px;
+    }
+
+    /* Keypad PIN Admin */
+    .pin-display {
+      text-align: center;
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: 0.45em;
+      padding: 14px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      min-height: 64px;
+    }
+
+    .pin-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .btn-pin {
+      min-height: 62px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 2px solid var(--border-strong);
+      font-size: 24px;
+      font-weight: 900;
+      color: var(--text);
+    }
+
+    /* =====================================================================
+       LAYAR ADMIN (Terpisah Total dari Layar Kasir)
+       ===================================================================== */
+    #admin-view {
+      display: none;
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      background: var(--bg);
+      padding-bottom: calc(28px + var(--safe-bottom));
+    }
+
+    #admin-view.open {
+      display: block;
+    }
+
+    .admin-header {
+      background: var(--text);
+      color: #FFFFFF;
+      padding: calc(12px + var(--safe-top)) 16px 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-back-pos {
+      min-height: 50px;
+      padding: 0 18px;
+      border-radius: 12px;
+      background: var(--emerald);
+      border: 2px solid #FFFFFF;
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .admin-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      overflow-x: auto;
+      background: var(--surface);
+      border-bottom: 2px solid var(--border);
+    }
+
+    .btn-tab {
+      min-height: 50px;
+      padding: 0 16px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .btn-tab.active {
+      background: var(--text);
+      border-color: var(--text);
+      color: #FFFFFF;
+    }
+
+    .admin-content {
+      padding: 16px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .kpi-label {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--text);
+      margin-top: 6px;
+    }
+
+    .kpi-value.emerald {
+      color: var(--emerald-dark);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 600px;
+    }
+
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    th {
+      background: #F1F5F9;
+      font-weight: 900;
+      color: var(--text);
+    }
+
+    .snapshot-badge {
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-dark);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .notice-box {
+      background: var(--amber-soft);
+      border: 2px solid var(--amber-border);
+      color: #78350F;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 5px;
+      color: var(--text);
+    }
+
+    .btn-primary {
+      min-height: 56px;
+      padding: 0 18px;
+      border-radius: var(--radius);
+      background: var(--emerald);
+      border: 2px solid var(--emerald-dark);
+      color: #FFFFFF;
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .btn-danger {
+      min-height: 56px;
+      padding: 0 18px;
+      border-radius: var(--radius);
+      background: var(--red);
+      border: 2px solid var(--red-dark);
+      color: #FFFFFF;
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .btn-secondary {
+      min-height: 56px;
+      padding: 0 18px;
+      border-radius: var(--radius);
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      color: var(--text);
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .receipt-preview {
+      background: var(--bg);
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 16px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      margin-bottom: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Overlay kedip hijau / merah seluruh layar -->
+  <div id="flash-overlay" aria-hidden="true"></div>
+
+  <!-- Spanduk besar umpan balik scan -->
+  <div id="scan-banner" role="alert" aria-live="assertive">
+    <div id="scan-banner-title"></div>
+    <div id="scan-banner-sub"></div>
+  </div>
+
+  <!-- =====================================================================
+       A. LAYAR KASIR UTAMA (Default, Mode Orang Tua)
+       ===================================================================== -->
+  <div id="pos-shell" class="app-shell">
+    <main class="pos-column" id="pos-view">
+
+      <!-- Header Minimalis -->
+      <header class="pos-header">
+        <div class="brand-area">
+          <div class="brand-title">Kasir Internal</div>
+          <div class="status-row">
+            <span class="status-pill" id="scanner-status-pill">
+              <span class="status-dot"></span> Scanner Siaga
+            </span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn-header" id="btn-wakelock" title="Jaga Layar Tetap Menyala">
+            ☀️ Layar
+          </button>
+          <button type="button" class="btn-header active" id="btn-sound" title="Suara Beep ON/OFF">
+            🔊 ON
+          </button>
+          <button type="button" class="btn-header btn-admin-lock" id="btn-open-admin" title="Mode Admin">
+            🔒 ADMIN
+          </button>
+        </div>
+      </header>
+
+      <!-- Dua Tombol Besar Aksi Utama -->
+      <section class="scan-controls">
+        <button type="button" class="btn-big-action btn-camera" id="btn-open-camera">
+          📷 SCAN KAMERA
+        </button>
+        <button type="button" class="btn-big-action btn-catalog" id="btn-open-catalog">
+          🔎 CARI BARANG
+        </button>
+      </section>
+
+      <!-- Tombol buka Laci Uji Tembak Scanner khusus tampilan HP -->
+      <div class="mobile-demo-bar mobile-demo-toggle">
+        <button type="button" class="btn-demo-toggle" id="btn-open-demo-drawer">
+          🧪 Uji Tembak Scanner (Mode Demo)
+        </button>
+      </div>
+
+      <!-- Daftar Keranjang Belanja -->
+      <section class="cart-area" id="cart-list" aria-label="Daftar Belanja"></section>
+
+      <!-- Area Bawah Tetap (Thumb Zone) -->
+      <footer class="bottom-bar">
+        <div class="total-summary">
+          <div>
+            <div class="total-label">TOTAL BELANJA</div>
+            <div id="total-items-label" style="font-size:14px; font-weight:800; color:var(--text-muted);">0 barang</div>
+          </div>
+          <div class="total-amount" id="total-amount-display">Rp 0</div>
+        </div>
+        <div class="bottom-buttons">
+          <button type="button" class="btn-cancel-tx" id="btn-cancel-tx" disabled>
+            BATAL TRANSAKSI
+          </button>
+          <button type="button" class="btn-pay-tx" id="btn-open-pay" disabled>
+            SELESAI &amp; BAYAR
+          </button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Panel Uji Tembak Scanner (Terlihat otomatis di Desktop) -->
+    <aside class="demo-sidebar" aria-label="Panel Uji Tembak Scanner">
+      <div class="demo-panel-card">
+        <h2 class="demo-panel-title">🧪 Uji Tembak Scanner (Demo)</h2>
+        <p class="demo-panel-desc">
+          Klik tombol di bawah untuk mensimulasikan tembakan barcode tanpa scanner fisik, atau langsung tembak dengan <strong>Scanner Gun USB/Bluetooth</strong> di layar ini.
+        </p>
+        <div class="demo-btn-list" id="desktop-demo-buttons"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- =====================================================================
+       B. LAYAR ADMIN (Terpisah Total, Dilindungi PIN 1234)
+       ===================================================================== -->
+  <section id="admin-view" aria-label="Layar Admin">
+    <header class="admin-header">
+      <div>
+        <div style="font-size:20px; font-weight:900;">Mode Admin &amp; Data Sheets</div>
+        <div style="font-size:13px; color:#CBD5E1; font-weight:600;">Terpisah dari layar kasir orang tua</div>
+      </div>
+      <button type="button" class="btn-back-pos" id="btn-back-to-pos">
+        ← KEMBALI KE KASIR
+      </button>
+    </header>
+
+    <nav class="admin-tabs">
+      <button type="button" class="btn-tab active" data-tab="ringkasan">📊 Ringkasan</button>
+      <button type="button" class="btn-tab" data-tab="produk">📦 Master_Produk</button>
+      <button type="button" class="btn-tab" data-tab="riwayat">🧾 Riwayat (Sheets)</button>
+      <button type="button" class="btn-tab" data-tab="pwa">⚙️ Info PWA &amp; Sheets</button>
+    </nav>
+
+    <div class="admin-content" id="admin-tab-content"></div>
+  </section>
+
+  <!-- =====================================================================
+       MODAL 1: PEMINDAI KAMERA
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-camera">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">📷 Scan Barcode Kamera</h3>
+        <button type="button" class="btn-close-modal" data-close="modal-camera">TUTUP</button>
+      </div>
+      <div class="modal-body">
+        <div class="camera-mode-toggle">
+          <button type="button" class="btn-mode selected" id="cam-mode-single">1x Scan (Tutup Otomatis)</button>
+          <button type="button" class="btn-mode" id="cam-mode-multi">Scan Beruntun</button>
+        </div>
+
+        <div id="camera-viewport">
+          <video id="camera-video" playsinline muted style="display:none;"></video>
+          <div id="html5-qr-reader" style="width:100%; display:none;"></div>
+          <div id="camera-fallback-msg" style="color:#FFFFFF; padding:20px; text-align:center; font-size:15px; line-height:1.5;">
+            Menyiapkan kamera...
+          </div>
+        </div>
+
+        <div id="camera-sim-area" style="margin-top:14px;">
+          <div style="font-size:14px; font-weight:800; color:var(--text-muted); margin-bottom:8px;">
+            Uji cepat bila kamera tidak tersedia di perangkat ini:
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="btn-sim-scan" onclick="processBarcode('8992761136017', 'Kamera (Simulasi)'); if(cameraMode==='single') closeModal('modal-camera');">
+              <span>Air Mineral</span>
+            </button>
+            <button type="button" class="btn-sim-scan" onclick="processBarcode('8996001301012', 'Kamera (Simulasi)'); if(cameraMode==='single') closeModal('modal-camera');">
+              <span>Mie Goreng</span>
+            </button>
+            <button type="button" class="btn-sim-scan" onclick="processBarcode('8998866200301', 'Kamera (Simulasi)'); if(cameraMode==='single') closeModal('modal-camera');">
+              <span>Minyak 1L</span>
+            </button>
+            <button type="button" class="btn-sim-scan btn-sim-error" onclick="processBarcode('9999999999999', 'Kamera (Simulasi)');">
+              <span>Barcode Asing</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 2: CARI / PILIH BARANG (Grid Tombol Besar)
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-catalog">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">🔎 Cari / Pilih Barang</h3>
+        <button type="button" class="btn-close-modal" data-close="modal-catalog">TUTUP</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="catalog-search" placeholder="Ketik nama barang atau kode (mis. KTG-001)..." autocomplete="off" />
+        <div class="catalog-grid" id="catalog-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 3: LACI UJI TEMBAK SCANNER (Khusus Mobile)
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-demo-drawer">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">🧪 Uji Tembak Scanner</h3>
+        <button type="button" class="btn-close-modal" data-close="modal-demo-drawer">TUTUP</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:14px; font-weight:600; color:var(--text-muted); margin-top:0;">
+          Tekan tombol untuk mencoba bunyi beep, kedipan hijau/merah, dan masuk ke keranjang belanja.
+        </p>
+        <div class="demo-btn-list" id="mobile-demo-buttons"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 4: KONFIRMASI AMAN (Hapus Item / Batal Transaksi / Reset)
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-confirm">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title" id="confirm-title">Konfirmasi</h3>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message" style="font-size:19px; font-weight:700; line-height:1.45; margin:0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" style="flex:1;" id="confirm-cancel-btn">BATAL</button>
+        <button type="button" class="btn-danger" style="flex:1;" id="confirm-ok-btn">YA, HAPUS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 5: PEMBAYARAN (TUNAI / QRIS)
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-pay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">💳 Pembayaran</h3>
+        <button type="button" class="btn-close-modal" data-close="modal-pay">TUTUP</button>
+      </div>
+      <div class="modal-body">
+        <div class="pay-total-box">
+          <div style="font-size:14px; font-weight:800; color:var(--text-muted);">TOTAL YANG HARUS DIBAYAR</div>
+          <div class="pay-total-amount" id="pay-modal-total">Rp 0</div>
+        </div>
+
+        <div class="method-grid">
+          <button type="button" class="btn-method selected" id="method-tunai">💵 TUNAI</button>
+          <button type="button" class="btn-method" id="method-qris">📱 QRIS / TRANSFER</button>
+        </div>
+
+        <div id="cash-payment-section">
+          <label class="form-label" for="cash-input">Uang Diterima dari Pembeli (Rp)</label>
+          <input type="number" id="cash-input" inputmode="numeric" placeholder="Masukkan nominal uang..." />
+
+          <div class="quick-cash-grid">
+            <button type="button" class="btn-quick-cash" id="btn-cash-exact">UANG PAS</button>
+            <button type="button" class="btn-quick-cash" data-cash="20000">Rp 20.000</button>
+            <button type="button" class="btn-quick-cash" data-cash="50000">Rp 50.000</button>
+            <button type="button" class="btn-quick-cash" data-cash="100000">Rp 100.000</button>
+          </div>
+
+          <div class="change-box" id="change-box">
+            <div style="font-size:14px; font-weight:800; color:var(--text-muted);" id="change-label">KEMBALIAN</div>
+            <div class="change-amount" id="change-amount">Rp 0</div>
+          </div>
+        </div>
+
+        <div id="qris-payment-section" style="display:none; text-align:center; padding:18px; background:var(--blue-soft); border:2px solid #93C5FD; border-radius:var(--radius);">
+          <div style="font-size:18px; font-weight:900; color:var(--blue);">Pastikan Pembayaran Sudah Masuk</div>
+          <div style="font-size:15px; font-weight:600; color:var(--text); margin-top:6px;">
+            Cek notifikasi QRIS / mutasi transfer sebelum menekan tombol Simpan Transaksi.
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" id="btn-save-tx" style="width:100%; font-size:19px;">
+          ✅ SIMPAN TRANSAKSI
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 6: TRANSAKSI BERHASIL
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-success">
+    <div class="modal-sheet">
+      <div class="modal-header" style="background:var(--emerald-soft); border-bottom-color:var(--emerald-border);">
+        <h3 class="modal-title" style="color:var(--emerald-dark);">✅ Transaksi Berhasil!</h3>
+      </div>
+      <div class="modal-body">
+        <div class="receipt-preview" id="receipt-text"></div>
+        <button type="button" class="btn-secondary" id="btn-copy-wa" style="width:100%; margin-bottom:10px;">
+          📋 SALIN STRUK WA
+        </button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" id="btn-new-tx" style="width:100%; font-size:20px;">
+          ➕ TRANSAKSI BARU
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 7: PIN ADMIN (Demo: 1234)
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-pin">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">🔒 Masukkan PIN Admin</h3>
+        <button type="button" class="btn-close-modal" data-close="modal-pin">BATAL</button>
+      </div>
+      <div class="modal-body">
+        <div style="text-align:center; font-size:14px; font-weight:700; color:var(--text-muted); margin-bottom:10px;">
+          PIN Demo: <strong>1234</strong>
+        </div>
+        <div class="pin-display" id="pin-display"></div>
+        <div id="pin-error" style="text-align:center; color:var(--red); font-weight:800; min-height:22px; margin-bottom:8px;"></div>
+        <div class="pin-grid">
+          <button type="button" class="btn-pin" data-pin="1">1</button>
+          <button type="button" class="btn-pin" data-pin="2">2</button>
+          <button type="button" class="btn-pin" data-pin="3">3</button>
+          <button type="button" class="btn-pin" data-pin="4">4</button>
+          <button type="button" class="btn-pin" data-pin="5">5</button>
+          <button type="button" class="btn-pin" data-pin="6">6</button>
+          <button type="button" class="btn-pin" data-pin="7">7</button>
+          <button type="button" class="btn-pin" data-pin="8">8</button>
+          <button type="button" class="btn-pin" data-pin="9">9</button>
+          <button type="button" class="btn-pin" id="btn-pin-clear" style="font-size:15px; background:var(--red-soft); color:var(--red); border-color:var(--red-border);">HAPUS</button>
+          <button type="button" class="btn-pin" data-pin="0">0</button>
+          <button type="button" class="btn-pin" id="btn-pin-ok" style="font-size:15px; background:var(--emerald); color:#fff; border-color:var(--emerald-dark);">MASUK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 8: TAMBAH / EDIT PRODUK (ADMIN)
+       ===================================================================== -->
+  <div class="modal-backdrop" id="modal-product-form">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title" id="product-form-title">Tambah Produk Baru</h3>
+        <button type="button" class="btn-close-modal" data-close="modal-product-form">TUTUP</button>
+      </div>
+      <div class="modal-body">
+        <div class="notice-box">
+          Perubahan harga di <strong>Master_Produk</strong> hanya berlaku untuk transaksi berikutnya. Harga pada riwayat transaksi lama tetap aman karena disimpan sebagai snapshot statis di <strong>Detail_Transaksi</strong>.
+        </div>
+        <input type="hidden" id="prod-edit-original-sku" />
+        <div class="form-group">
+          <label class="form-label" for="prod-sku">Barcode / SKU</label>
+          <input type="text" id="prod-sku" placeholder="Contoh: 899... atau KTG-004" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="prod-name">Nama Barang</label>
+          <input type="text" id="prod-name" placeholder="Contoh: Teh Celup Kotak" />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label class="form-label" for="prod-sell">Harga Jual (Rp)</label>
+            <input type="number" id="prod-sell" inputmode="numeric" min="0" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="prod-cost">Harga Modal (Rp)</label>
+            <input type="number" id="prod-cost" inputmode="numeric" min="0" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="prod-stock">Stok</label>
+          <input type="number" id="prod-stock" inputmode="numeric" min="0" />
+        </div>
+        <div id="prod-form-error" style="color:var(--red); font-weight:800; font-size:14px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" style="flex:1;" data-close="modal-product-form">BATAL</button>
+        <button type="button" class="btn-primary" style="flex:1;" id="btn-save-product">SIMPAN PRODUK</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. KONSTANTA & DATA AWAL (Meniru 3 Sheet Google Sheets Tersembunyi)
+       ===================================================================== */
+    const STORAGE_KEY = 'pos_internal_ortu_v1';
+    const ADMIN_PIN = '1234';
+
+    function getSeedData() {
+      const now = new Date();
+      const earlierToday = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+      const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+      return {
+        settings: {
+          soundEnabled: true,
+          gasUrl: ''
+        },
+        Master_Produk: [
+          { sku: '8992761136017', nama: 'Air Mineral 600ml', harga_jual: 4000, harga_modal: 2500, stok: 48, tanpa_barcode: false },
+          { sku: '8996001301012', nama: 'Mie Instan Goreng', harga_jual: 3500, harga_modal: 2700, stok: 60, tanpa_barcode: false },
+          { sku: '8991002101234', nama: 'Kopi Sachet Renteng', harga_jual: 15000, harga_modal: 12000, stok: 24, tanpa_barcode: false },
+          { sku: '8998866200301', nama: 'Minyak Goreng 1L', harga_jual: 18000, harga_modal: 15500, stok: 20, tanpa_barcode: false },
+          { sku: '8993175530018', nama: 'Gula Pasir 1kg', harga_jual: 17000, harga_modal: 14500, stok: 15, tanpa_barcode: false },
+          { sku: 'KTG-001', nama: 'Beras Curah 1kg', harga_jual: 14000, harga_modal: 12000, stok: 35, tanpa_barcode: true },
+          { sku: 'KTG-002', nama: 'Telur Ayam 1/2kg', harga_jual: 15000, harga_modal: 13000, stok: 18, tanpa_barcode: true },
+          { sku: 'KTG-003', nama: 'Es Batu Kristal', harga_jual: 5000, harga_modal: 2500, stok: 30, tanpa_barcode: true }
+        ],
+        Transaksi: [
+          {
+            id_transaksi: 'TRX-20261221-001',
+            waktu: yesterday.toISOString(),
+            metode_bayar: 'TUNAI',
+            total: 35000,
+            uang_diterima: 50000,
+            kembalian: 15000
+          },
+          {
+            id_transaksi: 'TRX-20261222-001',
+            waktu: earlierToday.toISOString(),
+            metode_bayar: 'QRIS',
+            total: 26000,
+            uang_diterima: 26000,
+            kembalian: 0
+          }
+        ],
+        Detail_Transaksi: [
+          {
+            id_detail: 'DTL-001',
+            id_transaksi: 'TRX-20261221-001',
+            sku: '8998866200301',
+            nama_barang: 'Minyak Goreng 1L',
+            qty: 1,
+            harga_saat_transaksi: 18000,
+            modal_saat_transaksi: 15500,
+            subtotal: 18000
+          },
+          {
+            id_detail: 'DTL-002',
+            id_transaksi: 'TRX-20261221-001',
+            sku: '8993175530018',
+            nama_barang: 'Gula Pasir 1kg',
+            qty: 1,
+            harga_saat_transaksi: 17000,
+            modal_saat_transaksi: 14500,
+            subtotal: 17000
+          },
+          {
+            id_detail: 'DTL-003',
+            id_transaksi: 'TRX-20261222-001',
+            sku: '8992761136017',
+            nama_barang: 'Air Mineral 600ml',
+            qty: 2,
+            harga_saat_transaksi: 4000,
+            modal_saat_transaksi: 2500,
+            subtotal: 8000
+          },
+          {
+            id_detail: 'DTL-004',
+            id_transaksi: 'TRX-20261222-001',
+            sku: '8998866200301',
+            nama_barang: 'Minyak Goreng 1L',
+            qty: 1,
+            harga_saat_transaksi: 18000,
+            modal_saat_transaksi: 15500,
+            subtotal: 18000
+          }
+        ]
+      };
+    }
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {
+        console.warn('Gagal membaca localStorage, menggunakan data awal.', e);
+      }
+      const seed = getSeedData();
+      saveDB(seed);
+      return seed;
+    }
+
+    function saveDB(data) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.error('Gagal menyimpan localStorage:', e);
+      }
+    }
+
+    let db = loadDB();
+    let cart = []; // [{ sku, nama, harga_jual, harga_modal, qty }]
+    let lastAddedSku = null;
+    let isSubmittingTx = false;
+    let paymentMethod = 'TUNAI';
+    let currentAdminTab = 'ringkasan';
+    let pinBuffer = '';
+    let activeConfirmCallback = null;
+    let lastReceiptText = '';
+
+    // Wake Lock & Kamera
+    let wakeLockSentinel = null;
+    let cameraMode = 'single';
+    let cameraStream = null;
+    let barcodeDetectLoopId = null;
+    let html5QrInstance = null;
+    let lastScanTime = 0;
+
+    /* =====================================================================
+       2. FORMAT RUPIAH & WAKTU
+       ===================================================================== */
+    function formatRp(num) {
+      const val = Math.round(Number(num) || 0);
+      return 'Rp ' + val.toLocaleString('id-ID');
+    }
+
+    function formatWaktu(iso) {
+      try {
+        const d = new Date(iso);
+        return d.toLocaleString('id-ID', {
+          day: '2-digit', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        });
+      } catch (e) {
+        return iso;
+      }
+    }
+
+    /* =====================================================================
+       3. WEB AUDIO API (Suara Beep Asli Tanpa File Eksternal)
+       ===================================================================== */
+    let audioCtx = null;
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {}
+    }
+
+    document.addEventListener('touchstart', unlockAudio, { passive: true, once: false });
+    document.addEventListener('pointerdown', unlockAudio, { passive: true, once: false });
+
+    function playTone(freq, durationMs, type = 'sine', startDelay = 0, gainVal = 0.25) {
+      if (!db.settings.soundEnabled) return;
+      try {
+        unlockAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime + startDelay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + durationMs / 1000 + 0.02);
+      } catch (e) {}
+    }
+
+    function beepSuccess() {
+      playTone(1350, 95, 'triangle', 0, 0.28);
+    }
+
+    function beepError() {
+      playTone(260, 140, 'sawtooth', 0, 0.24);
+      playTone(210, 180, 'sawtooth', 0.18, 0.24);
+    }
+
+    function beepTxComplete() {
+      playTone(880, 110, 'triangle', 0, 0.22);
+      playTone(1174, 120, 'triangle', 0.13, 0.24);
+      playTone(1567, 220, 'triangle', 0.27, 0.28);
+    }
+
+    /* =====================================================================
+       4. UMPAN BALIK VISUAL RAKSASA (Kedip Layar & Spanduk)
+       ===================================================================== */
+    let flashTimer = null;
+    let bannerTimer = null;
+
+    function showFeedback(type, title, subtitle) {
+      const overlay = document.getElementById('flash-overlay');
+      const banner = document.getElementById('scan-banner');
+      document.getElementById('scan-banner-title').textContent = title;
+      document.getElementById('scan-banner-sub').textContent = subtitle || '';
+
+      overlay.className = '';
+      banner.className = '';
+      void overlay.offsetWidth;
+
+      if (type === 'success') {
+        overlay.classList.add('flash-success');
+        banner.classList.add('show');
+        beepSuccess();
+      } else {
+        overlay.classList.add('flash-error');
+        banner.classList.add('show', 'error');
+        beepError();
+      }
+
+      clearTimeout(flashTimer);
+      clearTimeout(bannerTimer);
+      flashTimer = setTimeout(() => {
+        overlay.className = '';
+      }, 420);
+      bannerTimer = setTimeout(() => {
+        banner.className = '';
+      }, 2100);
+    }
+
+    /* =====================================================================
+       5. LOGIKA KERANJANG & PEMROSESAN BARCODE
+       ===================================================================== */
+    function processBarcode(rawCode, sourceLabel = 'Scanner') {
+      const code = String(rawCode || '').trim();
+      if (!code) return;
+
+      const product = db.Master_Produk.find(p => p.sku.toLowerCase() === code.toLowerCase());
+      if (!product) {
+        showFeedback('error', 'BARCODE TIDAK DIKENAL', `Kode "${code}" belum terdaftar (${sourceLabel})`);
+        return;
+      }
+
+      addProductToCart(product);
+    }
+
+    function addProductToCart(product) {
+      const existing = cart.find(item => item.sku === product.sku);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          sku: product.sku,
+          nama: product.nama,
+          harga_jual: Math.round(product.harga_jual),
+          harga_modal: Math.round(product.harga_modal),
+          qty: 1
+        });
+      }
+      lastAddedSku = product.sku;
+      showFeedback('success', product.nama, `${formatRp(product.harga_jual)}  •  Masuk Keranjang`);
+      renderCart();
+      setTimeout(() => {
+        lastAddedSku = null;
+        const el = document.querySelector(`[data-cart-sku="${CSS.escape(product.sku)}"]`);
+        if (el) el.classList.remove('highlight');
+      }, 900);
+    }
+
+    function getCartTotals() {
+      let totalRp = 0;
+      let totalItems = 0;
+      for (const item of cart) {
+        totalRp += item.harga_jual * item.qty;
+        totalItems += item.qty;
+      }
+      return { totalRp: Math.round(totalRp), totalItems };
+    }
+
+    function renderCart() {
+      const list = document.getElementById('cart-list');
+      const { totalRp, totalItems } = getCartTotals();
+
+      document.getElementById('total-amount-display').textContent = formatRp(totalRp);
+      document.getElementById('total-items-label').textContent = `${totalItems} barang`;
+      document.getElementById('btn-cancel-tx').disabled = cart.length === 0;
+      document.getElementById('btn-open-pay').disabled = cart.length === 0;
+
+      if (cart.length === 0) {
+        list.innerHTML = `
+          <div class="cart-empty">
+            <span class="cart-empty-icon">🛒</span>
+            <div class="cart-empty-title">Keranjang Masih Kosong</div>
+            <div class="cart-empty-sub">
+              Tembak barang dengan <strong>Scanner Gun</strong>,<br />
+              atau tekan tombol <strong>SCAN KAMERA</strong> / <strong>CARI BARANG</strong> di atas.
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = cart.map(item => `
+        <article class="cart-card ${lastAddedSku === item.sku ? 'highlight' : ''}" data-cart-sku="${item.sku}">
+          <div class="cart-card-top">
+            <div>
+              <div class="cart-item-name">${item.nama}</div>
+              <div class="cart-item-price">${formatRp(item.harga_jual)} / pcs</div>
+            </div>
+            <div class="cart-item-subtotal">${formatRp(item.harga_jual * item.qty)}</div>
+          </div>
+          <div class="cart-card-controls">
+            <div class="qty-group">
+              <button type="button" class="btn-qty" aria-label="Kurangi jumlah" onclick="changeQty('${item.sku}', -1)">−</button>
+              <span class="qty-display">${item.qty}</span>
+              <button type="button" class="btn-qty btn-qty-plus" aria-label="Tambah jumlah" onclick="changeQty('${item.sku}', 1)">+</button>
+            </div>
+            <button type="button" class="btn-delete-item" onclick="confirmDeleteItem('${item.sku}')">
+              🗑️ HAPUS
+            </button>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function changeQty(sku, delta) {
+      const idx = cart.findIndex(i => i.sku === sku);
+      if (idx === -1) return;
+      const item = cart[idx];
+      if (item.qty + delta <= 0) {
+        confirmDeleteItem(sku);
+        return;
+      }
+      item.qty += delta;
+      playTone(delta > 0 ? 1050 : 680, 55, 'sine', 0, 0.14);
+      renderCart();
+    }
+
+    function confirmDeleteItem(sku) {
+      const item = cart.find(i => i.sku === sku);
+      if (!item) return;
+      openConfirm(
+        'Hapus Barang?',
+        `Apakah yakin ingin menghapus "${item.nama}" dari keranjang?`,
+        'YA, HAPUS',
+        () => {
+          cart = cart.filter(i => i.sku !== sku);
+          renderCart();
+        }
+      );
+    }
+
+    /* =====================================================================
+       6. GLOBAL KEYDOWN LISTENER UNTUK SCANNER GUN USB / BLUETOOTH
+       ===================================================================== */
+    let gunBuffer = '';
+    let gunLastTime = 0;
+
+    document.addEventListener('keydown', (e) => {
+      // Abaikan jika berada di layar admin
+      if (document.getElementById('admin-view').classList.contains('open')) return;
+
+      // Abaikan jika pengguna sedang mengetik di kotak input manual
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+      // Abaikan jika modal pembayaran / PIN / konfirmasi sedang terbuka
+      const blockedModals = ['modal-pay', 'modal-pin', 'modal-confirm', 'modal-product-form', 'modal-success'];
+      if (blockedModals.some(id => document.getElementById(id).classList.contains('open'))) return;
+
+      const now = Date.now();
+      if (now - gunLastTime > 120) {
+        gunBuffer = '';
+      }
+      gunLastTime = now;
+
+      if (e.key === 'Enter') {
+        if (gunBuffer.length >= 3) {
+          e.preventDefault();
+          const scanned = gunBuffer;
+          gunBuffer = '';
+          processBarcode(scanned, 'Scanner Gun');
+        }
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        gunBuffer += e.key;
+      }
+    });
+
+    /* =====================================================================
+       7. MODAL HELPER & KONFIRMASI AMAN
+       ===================================================================== */
+    function openModal(id) {
+      document.getElementById(id).classList.add('open');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+      if (id === 'modal-camera') stopCamera();
+    }
+
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
+    });
+
+    function openConfirm(title, message, okLabel, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      document.getElementById('confirm-ok-btn').textContent = okLabel;
+      activeConfirmCallback = onConfirm;
+      openModal('modal-confirm');
+    }
+
+    document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+      activeConfirmCallback = null;
+      closeModal('modal-confirm');
+    });
+
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      const cb = activeConfirmCallback;
+      activeConfirmCallback = null;
+      closeModal('modal-confirm');
+      if (cb) cb();
+    });
+
+    /* =====================================================================
+       8. PEMINDAI KAMERA (BarcodeDetector + Fallback html5-qrcode)
+       ===================================================================== */
+    document.getElementById('btn-open-camera').addEventListener('click', () => {
+      openModal('modal-camera');
+      startCamera();
+    });
+
+    document.getElementById('cam-mode-single').addEventListener('click', () => {
+      cameraMode = 'single';
+      document.getElementById('cam-mode-single').classList.add('selected');
+      document.getElementById('cam-mode-multi').classList.remove('selected');
+    });
+
+    document.getElementById('cam-mode-multi').addEventListener('click', () => {
+      cameraMode = 'multi';
+      document.getElementById('cam-mode-multi').classList.add('selected');
+      document.getElementById('cam-mode-single').classList.remove('selected');
+    });
+
+    async function startCamera() {
+      const video = document.getElementById('camera-video');
+      const qrDiv = document.getElementById('html5-qr-reader');
+      const fallback = document.getElementById('camera-fallback-msg');
+
+      video.style.display = 'none';
+      qrDiv.style.display = 'none';
+      fallback.style.display = 'block';
+      fallback.textContent = 'Meminta izin akses kamera...';
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        fallback.innerHTML = '<strong>Kamera tidak tersedia di perangkat/preview ini.</strong><br/>Gunakan tombol simulasi di bawah untuk mencoba alur scan.';
+        return;
+      }
+
+      // 1. Coba native BarcodeDetector jika tersedia
+      if ('BarcodeDetector' in window) {
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+          video.srcObject = cameraStream;
+          await video.play();
+          fallback.style.display = 'none';
+          video.style.display = 'block';
+
+          const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'qr_code'] });
+          const scanLoop = async () => {
+            if (!cameraStream) return;
+            try {
+              const codes = await detector.detect(video);
+              if (codes && codes.length > 0) {
+                const now = Date.now();
+                if (now - lastScanTime > 1200) {
+                  lastScanTime = now;
+                  processBarcode(codes[0].rawValue, 'Kamera HP');
+                  if (cameraMode === 'single') {
+                    closeModal('modal-camera');
+                    return;
+                  }
+                }
+              }
+            } catch (e) {}
+            barcodeDetectLoopId = requestAnimationFrame(scanLoop);
+          };
+          scanLoop();
+          return;
+        } catch (err) {
+          console.warn('BarcodeDetector / getUserMedia gagal, coba fallback:', err);
+        }
+      }
+
+      // 2. Fallback html5-qrcode
+      if (typeof Html5Qrcode !== 'undefined') {
+        try {
+          fallback.style.display = 'none';
+          qrDiv.style.display = 'block';
+          html5QrInstance = new Html5Qrcode('html5-qr-reader');
+          await html5QrInstance.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 250, height: 150 } },
+            (decodedText) => {
+              const now = Date.now();
+              if (now - lastScanTime > 1200) {
+                lastScanTime = now;
+                processBarcode(decodedText, 'Kamera HP');
+                if (cameraMode === 'single') {
+                  closeModal('modal-camera');
+                }
+              }
+            },
+            () => {}
+          );
+          return;
+        } catch (err) {
+          qrDiv.style.display = 'none';
+          fallback.style.display = 'block';
+        }
+      }
+
+      fallback.innerHTML = '<strong>Izin kamera ditolak atau tidak didukung di browser ini.</strong><br/>Pastikan halaman dibuka via <strong>HTTPS</strong>, atau gunakan tombol simulasi di bawah.';
+    }
+
+    async function stopCamera() {
+      if (barcodeDetectLoopId) {
+        cancelAnimationFrame(barcodeDetectLoopId);
+        barcodeDetectLoopId = null;
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+      }
+      if (html5QrInstance) {
+        try {
+          await html5QrInstance.stop();
+          html5QrInstance.clear();
+        } catch (e) {}
+        html5QrInstance = null;
+      }
+    }
+
+    /* =====================================================================
+       9. KATALOG CARI / PILIH BARANG
+       ===================================================================== */
+    document.getElementById('btn-open-catalog').addEventListener('click', () => {
+      document.getElementById('catalog-search').value = '';
+      renderCatalog('');
+      openModal('modal-catalog');
+    });
+
+    document.getElementById('catalog-search').addEventListener('input', (e) => {
+      renderCatalog(e.target.value);
+    });
+
+    function renderCatalog(query) {
+      const q = String(query || '').trim().toLowerCase();
+      const grid = document.getElementById('catalog-grid');
+      const items = db.Master_Produk.filter(p =>
+        !q || p.nama.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)
+      );
+
+      if (items.length === 0) {
+        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:24px; color:var(--text-muted); font-weight:700;">Barang tidak ditemukan.</div>`;
+        return;
+      }
+
+      grid.innerHTML = items.map(p => `
+        <button type="button" class="catalog-item-btn" onclick="selectCatalogItem('${p.sku}')">
+          <div>
+            <div class="catalog-item-name">${p.nama}</div>
+            <div class="catalog-item-meta">${p.sku} • Stok: ${p.stok}</div>
+          </div>
+          <div class="catalog-item-price">${formatRp(p.harga_jual)}</div>
+        </button>
+      `).join('');
+    }
+
+    function selectCatalogItem(sku) {
+      const product = db.Master_Produk.find(p => p.sku === sku);
+      if (product) {
+        addProductToCart(product);
+        closeModal('modal-catalog');
+      }
+    }
+
+    /* =====================================================================
+       10. TOMBOL UJI TEMBAK SCANNER (DESKTOP & MOBILE)
+       ===================================================================== */
+    function renderDemoButtons() {
+      const html = `
+        <button type="button" class="btn-sim-scan" onclick="processBarcode('8992761136017', 'Demo')">
+          <span>Air Mineral 600ml<span class="sim-code">8992761136017</span></span>
+          <span>Rp 4.000</span>
+        </button>
+        <button type="button" class="btn-sim-scan" onclick="processBarcode('8996001301012', 'Demo')">
+          <span>Mie Instan Goreng<span class="sim-code">8996001301012</span></span>
+          <span>Rp 3.500</span>
+        </button>
+        <button type="button" class="btn-sim-scan" onclick="processBarcode('8998866200301', 'Demo')">
+          <span>Minyak Goreng 1L<span class="sim-code">8998866200301</span></span>
+          <span>Rp 18.000</span>
+        </button>
+        <button type="button" class="btn-sim-scan" onclick="processBarcode('KTG-001', 'Demo')">
+          <span>Beras Curah 1kg<span class="sim-code">KTG-001 (Tanpa Barcode)</span></span>
+          <span>Rp 14.000</span>
+        </button>
+        <button type="button" class="btn-sim-scan btn-sim-error" onclick="processBarcode('9999999999999', 'Demo')">
+          <span>Barcode Tidak Dikenal<span class="sim-code" style="color:var(--red);">9999999999999</span></span>
+          <span>TES ERROR</span>
+        </button>
+      `;
+      document.getElementById('desktop-demo-buttons').innerHTML = html;
+      document.getElementById('mobile-demo-buttons').innerHTML = html;
+    }
+
+    document.getElementById('btn-open-demo-drawer').addEventListener('click', () => {
+      openModal('modal-demo-drawer');
+    });
+
+    /* =====================================================================
+       11. PEMBATALAN TRANSAKSI & PEMBAYARAN
+       ===================================================================== */
+    document.getElementById('btn-cancel-tx').addEventListener('click', () => {
+      openConfirm(
+        'Batalkan Transaksi?',
+        'Semua barang di keranjang belanja saat ini akan dikosongkan.',
+        'YA, BATALKAN',
+        () => {
+          cart = [];
+          renderCart();
+        }
+      );
+    });
+
+    document.getElementById('btn-open-pay').addEventListener('click', () => {
+      const { totalRp } = getCartTotals();
+      document.getElementById('pay-modal-total').textContent = formatRp(totalRp);
+      document.getElementById('cash-input').value = '';
+      setPaymentMethod('TUNAI');
+      updateChangeDisplay();
+      isSubmittingTx = false;
+      document.getElementById('btn-save-tx').disabled = false;
+      openModal('modal-pay');
+    });
+
+    function setPaymentMethod(method) {
+      paymentMethod = method;
+      document.getElementById('method-tunai').classList.toggle('selected', method === 'TUNAI');
+      document.getElementById('method-qris').classList.toggle('selected', method === 'QRIS');
+      document.getElementById('cash-payment-section').style.display = method === 'TUNAI' ? 'block' : 'none';
+      document.getElementById('qris-payment-section').style.display = method === 'QRIS' ? 'block' : 'none';
+      updateChangeDisplay();
+    }
+
+    document.getElementById('method-tunai').addEventListener('click', () => setPaymentMethod('TUNAI'));
+    document.getElementById('method-qris').addEventListener('click', () => setPaymentMethod('QRIS'));
+
+    document.getElementById('btn-cash-exact').addEventListener('click', () => {
+      document.getElementById('cash-input').value = getCartTotals().totalRp;
+      updateChangeDisplay();
+    });
+
+    document.querySelectorAll('[data-cash]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('cash-input').value = btn.getAttribute('data-cash');
+        updateChangeDisplay();
+      });
+    });
+
+    document.getElementById('cash-input').addEventListener('input', updateChangeDisplay);
+
+    function updateChangeDisplay() {
+      const { totalRp } = getCartTotals();
+      const box = document.getElementById('change-box');
+      const label = document.getElementById('change-label');
+      const amount = document.getElementById('change-amount');
+      const saveBtn = document.getElementById('btn-save-tx');
+
+      if (paymentMethod === 'QRIS') {
+        saveBtn.disabled = false;
+        return;
+      }
+
+      const paid = Math.round(Number(document.getElementById('cash-input').value) || 0);
+      const diff = paid - totalRp;
+
+      box.classList.remove('kurang', 'cukup');
+      if (paid === 0) {
+        label.textContent = 'KEMBALIAN';
+        amount.textContent = 'Rp 0';
+        amount.style.color = 'var(--text)';
+        saveBtn.disabled = true;
+      } else if (diff < 0) {
+        box.classList.add('kurang');
+        label.textContent = 'UANG KURANG';
+        amount.textContent = formatRp(Math.abs(diff));
+        amount.style.color = 'var(--red)';
+        saveBtn.disabled = true;
+      } else {
+        box.classList.add('cukup');
+        label.textContent = 'KEMBALIAN';
+        amount.textContent = formatRp(diff);
+        amount.style.color = 'var(--emerald-dark)';
+        saveBtn.disabled = false;
+      }
+    }
+
+    document.getElementById('btn-save-tx').addEventListener('click', () => {
+      if (isSubmittingTx || cart.length === 0) return;
+      isSubmittingTx = true;
+      const saveBtn = document.getElementById('btn-save-tx');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'MENYIMPAN...';
+
+      const { totalRp } = getCartTotals();
+      const paid = paymentMethod === 'QRIS' ? totalRp : Math.round(Number(document.getElementById('cash-input').value) || 0);
+      const kembalian = Math.max(0, paid - totalRp);
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+      const seq = String(db.Transaksi.length + 1).padStart(3, '0');
+      const idTransaksi = `TRX-${dateStr}-${seq}`;
+
+      // Simpan ke sheet Transaksi
+      db.Transaksi.unshift({
+        id_transaksi: idTransaksi,
+        waktu: now.toISOString(),
+        metode_bayar: paymentMethod,
+        total: totalRp,
+        uang_diterima: paid,
+        kembalian: kembalian
+      });
+
+      // Simpan snapshot statis ke Detail_Transaksi & kurangi stok
+      cart.forEach((item, idx) => {
+        db.Detail_Transaksi.unshift({
+          id_detail: `DTL-${Date.now()}-${idx}`,
+          id_transaksi: idTransaksi,
+          sku: item.sku,
+          nama_barang: item.nama,
+          qty: item.qty,
+          harga_saat_transaksi: item.harga_jual, // Snapshot statis
+          modal_saat_transaksi: item.harga_modal, // Snapshot statis
+          subtotal: item.harga_jual * item.qty
+        });
+
+        const prod = db.Master_Produk.find(p => p.sku === item.sku);
+        if (prod) {
+          prod.stok = Math.max(0, prod.stok - item.qty);
+        }
+      });
+
+      saveDB(db);
+      beepTxComplete();
+
+      // Susun teks struk
+      const lines = [
+        'KASIR INTERNAL (STRUK)',
+        `ID   : ${idTransaksi}`,
+        `Waktu: ${formatWaktu(now.toISOString())}`,
+        `Bayar: ${paymentMethod}`,
+        '------------------------------'
+      ];
+      cart.forEach(item => {
+        lines.push(`${item.nama}`);
+        lines.push(`  ${item.qty} x ${formatRp(item.harga_jual)} = ${formatRp(item.qty * item.harga_jual)}`);
+      });
+      lines.push('------------------------------');
+      lines.push(`TOTAL    : ${formatRp(totalRp)}`);
+      if (paymentMethod === 'TUNAI') {
+        lines.push(`TUNAI    : ${formatRp(paid)}`);
+        lines.push(`KEMBALIAN: ${formatRp(kembalian)}`);
+      }
+      lines.push('Terima kasih!');
+      lastReceiptText = lines.join('\n');
+
+      document.getElementById('receipt-text').textContent = lastReceiptText;
+      cart = [];
+      renderCart();
+      closeModal('modal-pay');
+      openModal('modal-success');
+      saveBtn.textContent = '✅ SIMPAN TRANSAKSI';
+      isSubmittingTx = false;
+    });
+
+    document.getElementById('btn-copy-wa').addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = lastReceiptText;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showFeedback('success', 'STRUK DISALIN', 'Siap ditempel ke WhatsApp');
+      } catch (e) {
+        showFeedback('error', 'GAGAL MENYALIN', 'Salin manual teks di atas');
+      }
+      document.body.removeChild(ta);
+    });
+
+    document.getElementById('btn-new-tx').addEventListener('click', () => {
+      closeModal('modal-success');
+    });
+
+    /* =====================================================================
+       12. TOGGLE SUARA & SCREEN WAKE LOCK
+       ===================================================================== */
+    function updateSoundButton() {
+      const btn = document.getElementById('btn-sound');
+      if (db.settings.soundEnabled) {
+        btn.classList.add('active');
+        btn.textContent = '🔊 ON';
+      } else {
+        btn.classList.remove('active');
+        btn.textContent = '🔇 OFF';
+      }
+    }
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      db.settings.soundEnabled = !db.settings.soundEnabled;
+      saveDB(db);
+      updateSoundButton();
+      if (db.settings.soundEnabled) beepSuccess();
+    });
+
+    document.getElementById('btn-wakelock').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-wakelock');
+      if (!('wakeLock' in navigator)) {
+        showFeedback('error', 'TIDAK DIDUKUNG', 'Browser ini tidak mendukung Screen Wake Lock');
+        return;
+      }
+      try {
+        if (wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+          btn.classList.remove('active');
+          btn.textContent = '☀️ Layar';
+        } else {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          btn.classList.add('active');
+          btn.textContent = '☀️ ON';
+          wakeLockSentinel.addEventListener('release', () => {
+            btn.classList.remove('active');
+            btn.textContent = '☀️ Layar';
+          });
+        }
+      } catch (e) {
+        showFeedback('error', 'GAGAL WAKE LOCK', 'Izinkan atau coba di perangkat mobile');
+      }
+    });
+
+    /* =====================================================================
+       13. PIN ADMIN & LAYAR ADMIN
+       ===================================================================== */
+    document.getElementById('btn-open-admin').addEventListener('click', () => {
+      pinBuffer = '';
+      updatePinDisplay();
+      document.getElementById('pin-error').textContent = '';
+      openModal('modal-pin');
+    });
+
+    function updatePinDisplay() {
+      document.getElementById('pin-display').textContent = '●'.repeat(pinBuffer.length);
+    }
+
+    document.querySelectorAll('[data-pin]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (pinBuffer.length >= 6) return;
+        pinBuffer += btn.getAttribute('data-pin');
+        document.getElementById('pin-error').textContent = '';
+        updatePinDisplay();
+        if (pinBuffer === ADMIN_PIN) {
+          closeModal('modal-pin');
+          openAdminView();
+        }
+      });
+    });
+
+    document.getElementById('btn-pin-clear').addEventListener('click', () => {
+      pinBuffer = pinBuffer.slice(0, -1);
+      updatePinDisplay();
+    });
+
+    document.getElementById('btn-pin-ok').addEventListener('click', () => {
+      if (pinBuffer === ADMIN_PIN) {
+        closeModal('modal-pin');
+        openAdminView();
+      } else {
+        beepError();
+        document.getElementById('pin-error').textContent = 'PIN salah! Gunakan 1234 untuk demo.';
+        pinBuffer = '';
+        updatePinDisplay();
+      }
+    });
+
+    function openAdminView() {
+      document.getElementById('pos-shell').style.display = 'none';
+      document.getElementById('admin-view').classList.add('open');
+      renderAdminTab(currentAdminTab);
+    }
+
+    document.getElementById('btn-back-to-pos').addEventListener('click', () => {
+      document.getElementById('admin-view').classList.remove('open');
+      document.getElementById('pos-shell').style.display = 'flex';
+      renderCart();
+    });
+
+    document.querySelectorAll('.btn-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.btn-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentAdminTab = btn.getAttribute('data-tab');
+        renderAdminTab(currentAdminTab);
+      });
+    });
+
+    function renderAdminTab(tab) {
+      const container = document.getElementById('admin-tab-content');
+
+      if (tab === 'ringkasan') {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayTx = db.Transaksi.filter(t => t.waktu.slice(0, 10) === todayStr);
+        const todayIds = new Set(todayTx.map(t => t.id_transaksi));
+        const omzetHariIni = todayTx.reduce((s, t) => s + t.total, 0);
+        const labaHariIni = db.Detail_Transaksi
+          .filter(d => todayIds.has(d.id_transaksi))
+          .reduce((s, d) => s + (d.harga_saat_transaksi - d.modal_saat_transaksi) * d.qty, 0);
+        const lowStock = db.Master_Produk.filter(p => p.stok <= 20);
+
+        container.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Omzet Hari Ini</div>
+              <div class="kpi-value emerald">${formatRp(omzetHariIni)}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Jumlah Transaksi Hari Ini</div>
+              <div class="kpi-value">${todayTx.length}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Estimasi Laba Bersih (Snapshot)</div>
+              <div class="kpi-value emerald">${formatRp(labaHariIni)}</div>
+            </div>
+          </div>
+          <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:900;">⚠️ Stok Menipis (≤ 20)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>SKU</th><th>Nama Barang</th><th>Sisa Stok</th><th>Harga Jual</th></tr></thead>
+              <tbody>
+                ${lowStock.length === 0 ? '<tr><td colspan="4">Semua stok masih aman.</td></tr>' :
+                  lowStock.map(p => `<tr><td>${p.sku}</td><td><strong>${p.nama}</strong></td><td style="color:var(--red); font-weight:900;">${p.stok}</td><td>${formatRp(p.harga_jual)}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else if (tab === 'produk') {
+        container.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+            <input type="text" id="admin-prod-search" placeholder="Cari produk..." style="max-width:300px;" />
+            <button type="button" class="btn-primary" onclick="openProductForm()">+ TAMBAH PRODUK BARU</button>
+          </div>
+          <div class="notice-box">
+            Catatan: Mengubah harga di <strong>Master_Produk</strong> tidak akan mengubah riwayat harga di tabel <strong>Detail_Transaksi</strong> (snapshot statis).
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Barcode / SKU</th><th>Nama Barang</th><th>Harga Jual</th><th>Harga Modal</th><th>Stok</th><th>Aksi</th></tr></thead>
+              <tbody id="admin-prod-tbody"></tbody>
+            </table>
+          </div>
+        `;
+        renderAdminProdRows('');
+        document.getElementById('admin-prod-search').addEventListener('input', (e) => renderAdminProdRows(e.target.value));
+      } else if (tab === 'riwayat') {
+        container.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+            <div style="font-size:16px; font-weight:900;">Struktur 3 Sheet Google Sheets</div>
+            <button type="button" class="btn-primary" onclick="exportCSV()">📥 EKSPOR CSV (SHEETS)</button>
+          </div>
+          <h3 style="margin:10px 0 4px 0; font-size:16px; font-weight:900;">1. Sheet: Transaksi</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID Transaksi</th><th>Waktu</th><th>Metode</th><th>Total</th><th>Kembalian</th></tr></thead>
+              <tbody>
+                ${db.Transaksi.map(t => `
+                  <tr>
+                    <td><strong>${t.id_transaksi}</strong></td>
+                    <td>${formatWaktu(t.waktu)}</td>
+                    <td>${t.metode_bayar}</td>
+                    <td><strong>${formatRp(t.total)}</strong></td>
+                    <td>${formatRp(t.kembalian)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <h3 style="margin:18px 0 4px 0; font-size:16px; font-weight:900;">2. Sheet: Detail_Transaksi (Snapshot Harga Statis)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID Transaksi</th><th>SKU</th><th>Nama Barang</th><th>Qty</th><th>Harga_Saat_Transaksi</th><th>Modal_Saat_Transaksi</th><th>Subtotal</th></tr></thead>
+              <tbody>
+                ${db.Detail_Transaksi.map(d => `
+                  <tr>
+                    <td>${d.id_transaksi}</td>
+                    <td>${d.sku}</td>
+                    <td>${d.nama_barang}</td>
+                    <td>${d.qty}</td>
+                    <td><span class="snapshot-badge">${formatRp(d.harga_saat_transaksi)}</span></td>
+                    <td>${formatRp(d.modal_saat_transaksi)}</td>
+                    <td><strong>${formatRp(d.subtotal)}</strong></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else if (tab === 'pwa') {
+        container.innerHTML = `
+          <div class="kpi-card" style="margin-bottom:14px;">
+            <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:900;">Integrasi Google Sheets (Apps Script)</h3>
+            <p style="font-size:14px; color:var(--text-muted); line-height:1.5; margin-top:0;">
+              Pada versi produksi, aplikasi ini diunggah ke hosting HTTPS gratis (GitHub Pages / Cloudflare Pages / Netlify), lalu mengirim data ke Google Sheets melalui URL Web App Google Apps Script.
+            </p>
+            <label class="form-label" for="gas-url-input">URL Endpoint Apps Script <span class="snapshot-badge">Simulasi / Nonaktif pada Demo</span></label>
+            <input type="url" id="gas-url-input" value="${db.settings.gasUrl || ''}" placeholder="https://script.google.com/macros/s/..../exec" />
+            <button type="button" class="btn-secondary" style="margin-top:10px;" onclick="saveGasUrl()">Simpan URL Contoh</button>
+          </div>
+          <div class="kpi-card" style="margin-bottom:14px;">
+            <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:900;">Info PWA (Tampil ala Aplikasi Android / iOS)</h3>
+            <p style="font-size:14px; color:var(--text-muted); line-height:1.5; margin:0;">
+              File ini sudah dilengkapi <code>manifest.json</code> inline dengan <strong><code>"display": "standalone"</code></strong>, tag <code>apple-mobile-web-app-capable</code>, <code>overscroll-behavior: none</code>, dan input minimal <code>16px</code>. Tambahkan ke Layar Utama (<em>Add to Home Screen</em>) dari browser HP untuk menghilangkan bilah alamat.
+            </p>
+          </div>
+          <div class="kpi-card" style="border-color:var(--red-border); background:var(--red-soft);">
+            <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:900; color:var(--red);">Reset Data Demo</h3>
+            <p style="font-size:14px; color:var(--text); margin-top:0;">Mengembalikan Master_Produk, Transaksi, dan Detail_Transaksi ke kondisi awal prototipe.</p>
+            <button type="button" class="btn-danger" onclick="confirmResetDemo()">🔄 RESET DATA DEMO</button>
+          </div>
+        `;
+      }
+    }
+
+    function renderAdminProdRows(q) {
+      const tbody = document.getElementById('admin-prod-tbody');
+      if (!tbody) return;
+      const query = String(q || '').trim().toLowerCase();
+      const rows = db.Master_Produk.filter(p =>
+        !query || p.nama.toLowerCase().includes(query) || p.sku.toLowerCase().includes(query)
+      );
+      tbody.innerHTML = rows.map(p => `
+        <tr>
+          <td><strong>${p.sku}</strong></td>
+          <td>${p.nama}</td>
+          <td><strong>${formatRp(p.harga_jual)}</strong></td>
+          <td>${formatRp(p.harga_modal)}</td>
+          <td>${p.stok}</td>
+          <td><button type="button" class="btn-header" onclick="openProductForm('${p.sku}')">✏️ Edit</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function getNextKtgCode() {
+      let max = 0;
+      db.Master_Produk.forEach(p => {
+        const m = /^KTG-(\d+)$/i.exec(p.sku);
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return 'KTG-' + String(max + 1).padStart(3, '0');
+    }
+
+    function openProductForm(editSku = null) {
+      document.getElementById('prod-form-error').textContent = '';
+      if (editSku) {
+        const p = db.Master_Produk.find(x => x.sku === editSku);
+        if (!p) return;
+        document.getElementById('product-form-title').textContent = 'Edit Produk';
+        document.getElementById('prod-edit-original-sku').value = p.sku;
+        document.getElementById('prod-sku').value = p.sku;
+        document.getElementById('prod-sku').disabled = true;
+        document.getElementById('prod-name').value = p.nama;
+        document.getElementById('prod-sell').value = p.harga_jual;
+        document.getElementById('prod-cost').value = p.harga_modal;
+        document.getElementById('prod-stock').value = p.stok;
+      } else {
+        document.getElementById('product-form-title').textContent = 'Tambah Produk Baru';
+        document.getElementById('prod-edit-original-sku').value = '';
+        document.getElementById('prod-sku').value = getNextKtgCode();
+        document.getElementById('prod-sku').disabled = false;
+        document.getElementById('prod-name').value = '';
+        document.getElementById('prod-sell').value = '';
+        document.getElementById('prod-cost').value = '';
+        document.getElementById('prod-stock').value = '10';
+      }
+      openModal('modal-product-form');
+    }
+
+    document.getElementById('btn-save-product').addEventListener('click', () => {
+      const origSku = document.getElementById('prod-edit-original-sku').value;
+      const sku = document.getElementById('prod-sku').value.trim();
+      const nama = document.getElementById('prod-name').value.trim();
+      const jual = Math.round(Number(document.getElementById('prod-sell').value) || 0);
+      const modal = Math.round(Number(document.getElementById('prod-cost').value) || 0);
+      const stok = Math.round(Number(document.getElementById('prod-stock').value) || 0);
+      const err = document.getElementById('prod-form-error');
+
+      if (!sku || !nama || jual <= 0) {
+        err.textContent = 'SKU, Nama Barang, dan Harga Jual wajib diisi.';
+        return;
+      }
+
+      if (origSku) {
+        const p = db.Master_Produk.find(x => x.sku === origSku);
+        if (p) {
+          p.nama = nama;
+          p.harga_jual = jual;
+          p.harga_modal = modal;
+          p.stok = stok;
+        }
+      } else {
+        if (db.Master_Produk.some(x => x.sku.toLowerCase() === sku.toLowerCase())) {
+          err.textContent = 'Barcode / SKU tersebut sudah terdaftar.';
+          return;
+        }
+        db.Master_Produk.push({ sku, nama, harga_jual: jual, harga_modal: modal, stok, tanpa_barcode: /^KTG-/i.test(sku) });
+      }
+      saveDB(db);
+      closeModal('modal-product-form');
+      renderAdminTab('produk');
+      showFeedback('success', 'PRODUK DISIMPAN', `${nama} — ${formatRp(jual)}`);
+    });
+
+    function saveGasUrl() {
+      db.settings.gasUrl = document.getElementById('gas-url-input').value.trim();
+      saveDB(db);
+      showFeedback('success', 'URL TERSIMPAN', 'Mode Demo: pengiriman otomatis nonaktif');
+    }
+
+    function confirmResetDemo() {
+      openConfirm(
+        'Reset Data Demo?',
+        'Seluruh transaksi baru dan perubahan produk akan dihapus lalu dikembalikan ke data awal.',
+        'YA, RESET',
+        () => {
+          db = getSeedData();
+          saveDB(db);
+          cart = [];
+          renderAdminTab(currentAdminTab);
+          showFeedback('success', 'DATA DIRESET', 'Kembali ke data awal demo');
+        }
+      );
+    }
+
+    function exportCSV() {
+      const header = ['ID_Transaksi', 'Waktu', 'Metode_Bayar', 'SKU', 'Nama_Barang', 'Qty', 'Harga_Saat_Transaksi', 'Modal_Saat_Transaksi', 'Subtotal'];
+      const rows = db.Detail_Transaksi.map(d => {
+        const tx = db.Transaksi.find(t => t.id_transaksi === d.id_transaksi) || {};
+        return [
+          d.id_transaksi,
+          tx.waktu || '',
+          tx.metode_bayar || '',
+          d.sku,
+          `"${String(d.nama_barang).replace(/"/g, '""')}"`,
+          d.qty,
+          d.harga_saat_transaksi,
+          d.modal_saat_transaksi,
+          d.subtotal
+        ].join(',');
+      });
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `riwayat_pos_${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showFeedback('success', 'CSV DIUNDUH', 'Siap dibuka di Excel / Google Sheets');
+    }
+
+    /* =====================================================================
+       INISIALISASI SAAT HALAMAN DIMUAT
+       ===================================================================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      updateSoundButton();
+      renderDemoButtons();
+      renderCart();
+    });
+  </script>
+</body>
+</html>
