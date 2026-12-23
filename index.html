@@ -698,49 +698,20 @@
         <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:12px;" id="ovrMeta"></div>
 
         <div class="chip-row" id="ovrModeGroup">
-          <button type="button" class="btn-chip active" data-mode="price">Harga Satuan</button>
-          <button type="button" class="btn-chip" data-mode="subtotal">Total Baris (Rp)</button>
+          <button type="button" class="btn-chip active" data-mode="subtotal">Harga Jadi (Total)</button>
+          <button type="button" class="btn-chip" data-mode="price">Harga per kg/pcs</button>
           <button type="button" class="btn-chip" data-mode="rp">Potong Rp/unit</button>
-          <button type="button" class="btn-chip" data-mode="pct">Diskon %</button>
         </div>
 
         <div class="field">
-          <label id="ovrValueLabel" for="ovrValueInput">Harga Satuan Baru (Rp)</label>
-          <input id="ovrValueInput" type="number" inputmode="numeric" min="0">
+          <label id="ovrValueLabel" for="ovrValueInput">Harga Jadi untuk barang ini (Rp)</label>
+          <input id="ovrValueInput" type="text" inputmode="numeric" placeholder="Contoh: 4000">
         </div>
 
         <div class="pay-total" style="padding:10px;">
-          <div class="lbl" id="ovrPreviewLabel">HARGA DEAL FINAL</div>
+          <div class="lbl" id="ovrPreviewLabel">HARGA JADI</div>
           <div class="num" style="font-size:26px;" id="ovrPreviewPrice">Rp 0</div>
           <div id="ovrPreviewSub" style="font-size:12px;font-weight:700;color:var(--muted);margin-top:2px;"></div>
-        </div>
-
-        <div style="font-size:13px;font-weight:800;margin-bottom:6px;">Wajib Pilih Alasan:</div>
-        <div class="chip-row" id="ovrReasonGroup">
-          <button type="button" class="btn-chip active" data-reason="Langganan">Langganan</button>
-          <button type="button" class="btn-chip" data-reason="Nego">Nego</button>
-          <button type="button" class="btn-chip" data-reason="Pesanan Khusus">Pesanan Khusus</button>
-          <button type="button" class="btn-chip" data-reason="Pembulatan">Pembulatan</button>
-          <button type="button" class="btn-chip" data-reason="Promo Khusus">Promo Khusus</button>
-          <button type="button" class="btn-chip" data-reason="Barang Penyok">Barang Penyok</button>
-        </div>
-
-        <div class="field">
-          <label id="ovrValueLabel" for="ovrValueInput">Harga Satuan Baru (Rp)</label>
-          <input id="ovrValueInput" type="number" inputmode="numeric" min="0">
-        </div>
-
-        <div class="pay-total" style="padding:10px;">
-          <div class="lbl">HARGA DEAL FINAL PER PCS</div>
-          <div class="num" style="font-size:26px;" id="ovrPreviewPrice">Rp 0</div>
-        </div>
-
-        <div style="font-size:13px;font-weight:800;margin-bottom:6px;">Wajib Pilih Alasan:</div>
-        <div class="chip-row" id="ovrReasonGroup">
-          <button type="button" class="btn-chip active" data-reason="Langganan">Langganan</button>
-          <button type="button" class="btn-chip" data-reason="Nego">Nego</button>
-          <button type="button" class="btn-chip" data-reason="Promo Khusus">Promo Khusus</button>
-          <button type="button" class="btn-chip" data-reason="Barang Penyok">Barang Penyok</button>
         </div>
 
         <div id="ovrLossWarn" class="loss-banner hidden">
@@ -1783,8 +1754,8 @@
               : '';
             var tags = '';
             if (ln.isTierApplied) tags += '<span class="pill-tag pill-tier">Grosir ≥' + fmtQtyNum_(ln.tierMinQty) + ' ' + escHtml(it.unit) + '</span>';
-            if (ln.isDiscount) tags += '<span class="pill-tag pill-disc">Diskon: ' + escHtml(it.overrideReason) + '</span>';
-            if (ln.isMarkup) tags += '<span class="pill-tag pill-markup">Manual +: ' + escHtml(it.overrideReason) + '</span>';
+            if (ln.isDiscount) tags += '<span class="pill-tag pill-disc">Harga Diskon</span>';
+            if (ln.isMarkup) tags += '<span class="pill-tag pill-markup">Harga Khusus (+)</span>';
             if (ln.isLoss) tags += '<span class="pill-tag pill-loss">JUAL RUGI!</span>';
 
             html +=
@@ -1982,25 +1953,27 @@
       });
 
       /* ============ MODAL OVERRIDE HARGA ============ */
+      function parseRp_(v) {
+        var s = String(v == null ? '' : v).replace(/[^\d]/g, '');
+        return s ? Math.round(Number(s)) : 0;
+      }
+
       function getOvrCalc_(item) {
         var qty = bulatQty_(item.qty);
         var base = Math.round(getAutoTierPrice(item.code, qty, item.normalPrice).price);
         var stdSub = Math.round(qty * base);
         var hppSub = Math.round(qty * Number(item.hpp || 0));
-        var val = Number($('ovrValueInput').value) || 0;
+        var val = parseRp_($('ovrValueInput').value);
         var unitRes = base, subRes = stdSub;
 
         if (ovrMode === 'subtotal') {
-          subRes = Math.max(0, Math.round(val));
+          subRes = Math.max(0, val);
           unitRes = qty > 0 ? Math.round(subRes / qty) : 0;
         } else if (ovrMode === 'price') {
-          unitRes = Math.max(0, Math.round(val));
+          unitRes = Math.max(0, val);
           subRes = Math.round(qty * unitRes);
         } else if (ovrMode === 'rp') {
           unitRes = Math.max(0, Math.round(base - val));
-          subRes = Math.round(qty * unitRes);
-        } else if (ovrMode === 'pct') {
-          unitRes = Math.max(0, Math.round(base * (1 - Math.min(100, Math.max(0, val)) / 100)));
           subRes = Math.round(qty * unitRes);
         }
 
@@ -2014,13 +1987,13 @@
         if (!item) return null;
         var c = getOvrCalc_(item);
         if (ovrMode === 'subtotal') {
-          $('ovrPreviewLabel').textContent = 'TOTAL HARGA BARIS (' + fmtQtyCart_(item.qty, item.unit) + ')';
+          $('ovrPreviewLabel').textContent = 'HARGA JADI (' + fmtQtyCart_(item.qty, item.unit) + ')';
           $('ovrPreviewPrice').textContent = rupiah(c.subtotal);
           $('ovrPreviewSub').textContent = 'Standar: ' + rupiah(c.stdSubtotal) + ' • ≈ ' + rupiah(c.unitPrice) + '/' + item.unit;
         } else {
-          $('ovrPreviewLabel').textContent = 'HARGA DEAL FINAL PER ' + String(item.unit || 'pcs').toUpperCase();
+          $('ovrPreviewLabel').textContent = 'HARGA BARU PER ' + String(item.unit || 'pcs').toUpperCase();
           $('ovrPreviewPrice').textContent = rupiah(c.unitPrice);
-          $('ovrPreviewSub').textContent = 'Total baris: ' + rupiah(c.subtotal) + ' (Standar: ' + rupiah(c.stdSubtotal) + ')';
+          $('ovrPreviewSub').textContent = 'Total bayar: ' + rupiah(c.subtotal) + ' (Standar: ' + rupiah(c.stdSubtotal) + ')';
         }
         $('ovrLossWarn').classList.toggle('hidden', !c.isLoss);
         $('ovrLossConfirmWrap').classList.toggle('hidden', !c.isLoss);
@@ -2035,26 +2008,21 @@
 
         if (item.overrideSubtotal != null || (isWeightUnit_(item.unit) && bulatQty_(item.qty) < 1 && item.overridePrice == null)) {
           ovrMode = 'subtotal';
-          $('ovrValueLabel').textContent = 'Total Harga Baris (Rp)';
+          $('ovrValueLabel').textContent = 'Harga Jadi untuk barang ini (Rp)';
           $('ovrValueInput').value = String(ln.subtotal);
         } else {
           ovrMode = 'price';
-          $('ovrValueLabel').textContent = 'Harga Satuan Baru (Rp / ' + item.unit + ')';
+          $('ovrValueLabel').textContent = 'Harga Baru per ' + item.unit + ' (Rp)';
           $('ovrValueInput').value = String(ln.dealPrice);
         }
 
-        ovrReason = item.overrideReason && item.overrideReason !== 'Tidak Ada'
-          ? item.overrideReason
-          : (ovrMode === 'subtotal' ? 'Pesanan Khusus' : 'Langganan');
         $('ovrLossConfirm').checked = false;
-
         var mBtns = $('ovrModeGroup').querySelectorAll('button');
         for (var i = 0; i < mBtns.length; i++) mBtns[i].classList.toggle('active', mBtns[i].getAttribute('data-mode') === ovrMode);
-        var rBtns = $('ovrReasonGroup').querySelectorAll('button');
-        for (var j = 0; j < rBtns.length; j++) rBtns[j].classList.toggle('active', rBtns[j].getAttribute('data-reason') === ovrReason);
 
         computeOvrPreview();
         $('modalOverride').classList.remove('hidden');
+        setTimeout(function () { $('ovrValueInput').focus(); $('ovrValueInput').select(); }, 80);
       }
 
       $('ovrModeGroup').addEventListener('click', function (e) {
@@ -2066,19 +2034,22 @@
         for (var k = 0; k < cart.length; k++) if (cart[k].code === editingOvrCode) { item = cart[k]; break; }
         var base = item ? Math.round(getAutoTierPrice(item.code, bulatQty_(item.qty), item.normalPrice).price) : 0;
         var stdSub = item ? Math.round(bulatQty_(item.qty) * base) : 0;
-        if (ovrMode === 'subtotal') { $('ovrValueLabel').textContent = 'Total Harga Baris (Rp)'; $('ovrValueInput').value = String(stdSub); }
-        else if (ovrMode === 'price') { $('ovrValueLabel').textContent = 'Harga Satuan Baru (Rp / ' + (item ? item.unit : 'pcs') + ')'; $('ovrValueInput').value = String(base); }
-        else if (ovrMode === 'rp') { $('ovrValueLabel').textContent = 'Potongan Nominal per ' + (item ? item.unit : 'pcs') + ' (Rp)'; $('ovrValueInput').value = '500'; }
-        else { $('ovrValueLabel').textContent = 'Diskon Persen (%)'; $('ovrValueInput').value = '10'; }
+        var unitTxt = item ? item.unit : 'pcs';
+        if (ovrMode === 'subtotal') {
+          $('ovrValueLabel').textContent = 'Harga Jadi untuk barang ini (Rp)';
+          $('ovrValueInput').value = String(stdSub);
+        } else if (ovrMode === 'price') {
+          $('ovrValueLabel').textContent = 'Harga Baru per ' + unitTxt + ' (Rp)';
+          $('ovrValueInput').value = String(base);
+        } else {
+          $('ovrValueLabel').textContent = 'Potongan per ' + unitTxt + ' (Rp)';
+          $('ovrValueInput').value = '500';
+        }
         computeOvrPreview();
+        $('ovrValueInput').focus();
+        $('ovrValueInput').select();
       });
 
-      $('ovrReasonGroup').addEventListener('click', function (e) {
-        var btn = e.target.closest('button[data-reason]'); if (!btn) return;
-        ovrReason = btn.getAttribute('data-reason');
-        var all = $('ovrReasonGroup').querySelectorAll('button');
-        for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
-      });
       $('ovrValueInput').addEventListener('input', computeOvrPreview);
       $('btnCloseOverride').addEventListener('click', function () { $('modalOverride').classList.add('hidden'); });
 
@@ -2117,7 +2088,7 @@
             } else {
               item.overrideSubtotal = calc.subtotal;
               item.overridePrice = null;
-              item.overrideReason = ovrReason;
+              item.overrideReason = '';
             }
           } else {
             item.overrideSubtotal = null;
@@ -2126,7 +2097,7 @@
               item.overrideReason = 'Tidak Ada';
             } else {
               item.overridePrice = calc.unitPrice;
-              item.overrideReason = ovrReason;
+              item.overrideReason = '';
             }
           }
           $('modalOverride').classList.add('hidden');
