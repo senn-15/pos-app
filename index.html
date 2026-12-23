@@ -3180,7 +3180,7 @@ function isWeightUnit_(unit) {
       if (!confirm('Simpan pembayaran ' + fmtRpPiutang(payload.nominal) + ' (' + payload.metodeBayar + ')?')) {
         return;
       }
-      }
+      
       setBusy(true, 'Menyimpan pembayaran...');
       try {
         var res = await gasPost(payload);
