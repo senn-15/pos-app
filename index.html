@@ -2560,6 +2560,17 @@
           db = deepClone(DEFAULT_DATA); saveLocal(); cart = []; renderCart(); renderAdminAll();
         });
       });
+      /* ============ HELPER QTY DESIMAL ============ */
+function parseQtyId_(raw) {
+  var s = String(raw || '').trim().replace(/\s+/g, '').replace(',', '.');
+  var n = Number(s);
+  return isFinite(n) ? n : NaN;
+}
+
+function bulatQty_(val) {
+  var n = Number(val);
+  return isFinite(n) ? Math.round(n * 1000) / 1000 : 0;
+}
       /* ============ KASBON & PIUTANG ============ */
     function fmtRpPiutang(n) {
       return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
@@ -2722,6 +2733,7 @@
         setBusy(false);
       }
     });
+    
       /* ============ INIT ============ */
       window.addEventListener('online', updateModeUI);
       window.addEventListener('offline', updateModeUI);
