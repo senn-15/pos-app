@@ -1027,14 +1027,7 @@
         <label for="cicilTanggal">Tanggal Bayar</label>
         <input id="cicilTanggal" type="date">
       </div>
-      <div class="field">
-        <label for="cicilPetugas">Petugas</label>
-        <select id="cicilPetugas">
-          <option value="Mama">Mama</option>
-          <option value="Adik">Adik</option>
-          <option value="Admin">Admin</option>
-        </select>
-      </div>
+      
       <div class="field">
         <label for="cicilCatatan">Catatan (Opsional)</label>
         <input id="cicilCatatan" type="text" placeholder="Contoh: Transfer BCA">
@@ -3115,7 +3108,7 @@ function isWeightUnit_(unit) {
           var riwayatHtml = (item.riwayat_bayar && item.riwayat_bayar.length)
             ? item.riwayat_bayar.map(function (b) {
                 return escPiutang(b.waktu_bayar) + ' — ' + fmtRpPiutang(b.nominal) +
-                  ' (' + escPiutang(b.metode) + ', ' + escPiutang(b.petugas) + ')';
+                  ' (' + escPiutang(b.metode) + (b.catatan ? ' • ' + escPiutang(b.catatan) : '') + ')';
               }).join('<br>')
             : 'Belum ada pembayaran';
           return '<div style="border:1px solid #d1d5db; border-radius:10px; padding:12px; margin-bottom:10px; background:#fff;">' +
@@ -3173,20 +3166,20 @@ function isWeightUnit_(unit) {
 
     $('btnKirimCicilan').addEventListener('click', async function () {
       var payload = {
-        action: 'catat_cicilan',
-        idTrx: $('cicilIdTrx').value,
-        nominal: Number($('cicilNominal').value),
-        metodeBayar: $('cicilMetode').value,
-        waktuBayar: $('cicilTanggal').value,
-        petugas: $('cicilPetugas').value,
-        catatan: $('cicilCatatan').value.trim()
+       action: 'catat_cicilan',
+       idTrx: $('cicilIdTrx').value,
+       nominal: Number($('cicilNominal').value),
+       metodeBayar: $('cicilMetode').value,
+       waktuBayar: $('cicilTanggal').value,
+       catatan: $('cicilCatatan').value.trim()
       };
       if (isNaN(payload.nominal) || payload.nominal <= 0) {
         alert('Nominal bayar harus lebih dari 0.');
         return;
       }
-      if (!confirm('Simpan pembayaran ' + fmtRpPiutang(payload.nominal) + ' (' + payload.metodeBayar + ') oleh ' + payload.petugas + '?')) {
+      if (!confirm('Simpan pembayaran ' + fmtRpPiutang(payload.nominal) + ' (' + payload.metodeBayar + ')?')) {
         return;
+      }
       }
       setBusy(true, 'Menyimpan pembayaran...');
       try {
