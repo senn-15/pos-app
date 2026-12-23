@@ -201,6 +201,14 @@
     .pill-tier { background: var(--blue-bg); color: var(--blue); }
     .pill-disc { background: var(--amber-bg); color: #92400e; }
     .pill-loss { background: var(--red); color: #fff; }
+    .pill-markup { background: var(--blue-bg); color: var(--blue); }
+    .btn-qty-val {
+      min-width: 58px; height: 46px; padding: 0 10px;
+      background: #f8fafc; color: var(--dark);
+      border: 2px dashed #64748b; border-radius: 10px;
+      font-size: 15px; font-weight: 900;
+    }
+    #tabPiutang { flex: 1; overflow-y: auto; padding: 14px; padding-bottom: calc(20px + var(--safe-bottom)); }
 
     .cart-item-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
     .qty-box { display: flex; align-items: center; gap: 6px; }
@@ -459,7 +467,7 @@
 
       <div class="dock">
         <div class="total-box">
-          <span class="total-label">TOTAL (<span id="totalItems">0</span> barang)</span>
+          <span class="total-label">TOTAL (<span id="totalItems">0 barang</span>)</span>
           <span class="total-val" id="totalAmount">Rp 0</span>
         </div>
         <div class="dock-btns">
@@ -477,7 +485,7 @@
   <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
     <h3 style="margin:0;">Daftar Kasbon &amp; Kurang Bayar</h3>
     <button type="button" id="btnBackFromPiutang" class="btn-top">← Kasir</button>
-    <button type="button" id="btnMuatPiutang">Muat Ulang</button>
+    <button type="button" id="btnMuatPiutang" class="btn-sm">Muat Ulang</button>
   </div>
   <div id="listPiutang"></div>
 </section>
@@ -554,14 +562,39 @@
                 <input type="hidden" id="mutSkuSelected">
                 <div class="field-hint ok" id="mutSelectedInfo">Belum ada barang dipilih.</div>
               </div>
-              <div class="field-row-2">
-                <div class="field">
-                  <label for="mutQty">Jumlah (Qty)</label>
-                  <input id="mutQty" type="number" inputmode="numeric" min="1" placeholder="Contoh: 10">
+              <div id="mutPackWrap" class="info-box" style="padding:10px;margin-bottom:10px;background:#f8fafc;">
+                <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:6px;">Bantu Hitung Kemasan (Opsional — mis. sak / dus / karton)</div>
+                <div class="field-row-2" style="grid-template-columns:1fr 1fr 1fr;gap:6px;">
+                  <div class="field" style="margin-bottom:0;">
+                    <label for="mutPackCount">Jml Kemasan</label>
+                    <input id="mutPackCount" type="text" inputmode="decimal" placeholder="1">
+                  </div>
+                  <div class="field" style="margin-bottom:0;">
+                    <label for="mutPackSize">Isi / Kemasan</label>
+                    <input id="mutPackSize" type="text" inputmode="decimal" placeholder="25">
+                  </div>
+                  <div class="field" style="margin-bottom:0;">
+                    <label for="mutPackName">Nama</label>
+                    <input id="mutPackName" type="text" placeholder="sak / dus">
+                  </div>
                 </div>
-                <div class="field" id="mutPriceWrap">
-                  <label for="mutNominal">Harga Beli/Unit (Rp)</label>
-                  <input id="mutNominal" type="number" inputmode="numeric" min="1" placeholder="Contoh: 2900">
+                <div class="field-hint" id="mutPackPreview">Kosongkan jika langsung isi jumlah satuan dasar di bawah.</div>
+              </div>
+              <div class="field">
+                <label for="mutQty" id="mutQtyLabel">Jumlah Satuan Dasar (Qty)</label>
+                <input id="mutQty" type="text" inputmode="decimal" placeholder="Contoh: 25 atau 0,5">
+              </div>
+              <div id="mutPriceWrap" class="field-row-2">
+                <div class="field">
+                  <label for="mutPriceMode">Input Harga Beli</label>
+                  <select id="mutPriceMode">
+                    <option value="total">Total Nota Asli (Rp)</option>
+                    <option value="unit">Per Satuan Dasar (Rp)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="mutNominal" id="mutNominalLabel">Total Nota Asli (Rp)</label>
+                  <input id="mutNominal" type="number" inputmode="numeric" min="1" placeholder="Contoh: 287500">
                 </div>
               </div>
               <div class="field-hint" id="mutHppPreview" style="margin-bottom:10px;"></div>
@@ -666,8 +699,30 @@
 
         <div class="chip-row" id="ovrModeGroup">
           <button type="button" class="btn-chip active" data-mode="price">Harga Satuan</button>
-          <button type="button" class="btn-chip" data-mode="rp">Potong Rp/pcs</button>
+          <button type="button" class="btn-chip" data-mode="subtotal">Total Baris (Rp)</button>
+          <button type="button" class="btn-chip" data-mode="rp">Potong Rp/unit</button>
           <button type="button" class="btn-chip" data-mode="pct">Diskon %</button>
+        </div>
+
+        <div class="field">
+          <label id="ovrValueLabel" for="ovrValueInput">Harga Satuan Baru (Rp)</label>
+          <input id="ovrValueInput" type="number" inputmode="numeric" min="0">
+        </div>
+
+        <div class="pay-total" style="padding:10px;">
+          <div class="lbl" id="ovrPreviewLabel">HARGA DEAL FINAL</div>
+          <div class="num" style="font-size:26px;" id="ovrPreviewPrice">Rp 0</div>
+          <div id="ovrPreviewSub" style="font-size:12px;font-weight:700;color:var(--muted);margin-top:2px;"></div>
+        </div>
+
+        <div style="font-size:13px;font-weight:800;margin-bottom:6px;">Wajib Pilih Alasan:</div>
+        <div class="chip-row" id="ovrReasonGroup">
+          <button type="button" class="btn-chip active" data-reason="Langganan">Langganan</button>
+          <button type="button" class="btn-chip" data-reason="Nego">Nego</button>
+          <button type="button" class="btn-chip" data-reason="Pesanan Khusus">Pesanan Khusus</button>
+          <button type="button" class="btn-chip" data-reason="Pembulatan">Pembulatan</button>
+          <button type="button" class="btn-chip" data-reason="Promo Khusus">Promo Khusus</button>
+          <button type="button" class="btn-chip" data-reason="Barang Penyok">Barang Penyok</button>
         </div>
 
         <div class="field">
@@ -929,7 +984,8 @@
           <div class="field-row-2">
             <div class="field">
               <label for="prodUnit">Satuan Dasar</label>
-              <input id="prodUnit" type="text" required placeholder="pcs / botol / bks">
+              <input id="prodUnit" type="text" required placeholder="pcs / botol / bks / kg">
+            <div class="field-hint">Tulis tepat <b>kg</b> untuk barang timbang (tepung, kacang, minyak).</div>
             </div>
             <div class="field">
               <label for="prodPrice">Harga Normal (Rp)</label>
@@ -939,7 +995,7 @@
           <div class="field-row-2">
             <div class="field">
               <label for="prodMinStock">Stok Minimum</label>
-              <input id="prodMinStock" type="number" inputmode="numeric" min="0" value="5">
+              <input id="prodMinStock" type="text" inputmode="decimal" value="5">
             </div>
             <div class="field">
               <label for="prodStatus">Status Produk</label>
@@ -952,7 +1008,7 @@
           <div class="field-row-2" id="prodInitStockWrap">
             <div class="field">
               <label for="prodInitQty">Stok Awal (Opsional)</label>
-              <input id="prodInitQty" type="number" inputmode="numeric" min="0" value="0">
+              <input id="prodInitQty" type="text" inputmode="decimal" value="0">
             </div>
             <div class="field">
               <label for="prodInitHpp">Harga Beli Awal (Rp)</label>
@@ -966,7 +1022,7 @@
           <strong>Aturan Harga Grosir (All-Units)</strong>
           <div id="prodTierList" style="margin-bottom:10px;"></div>
           <div class="field-row-2">
-            <div class="field"><label for="tierMinQty">Min Qty</label><input id="tierMinQty" type="number" min="2" placeholder="6"></div>
+            <div class="field"><label for="tierMinQty" id="tierMinQtyLabel">Min Qty</label><input id="tierMinQty" type="text" inputmode="decimal" placeholder="6"></div>
             <div class="field"><label for="tierPrice">Harga Satuan (Rp)</label><input id="tierPrice" type="number" min="1" placeholder="3500"></div>
           </div>
           <div class="field"><label for="tierNote">Catatan</label><input id="tierNote" type="text" placeholder="Harga paket 6 botol"></div>
@@ -1017,6 +1073,37 @@
   </div>
 </div>
 
+<!-- ================= MODAL UBAH QTY / BERAT (KG & GRAM) ================= -->
+  <div id="modalQty" class="modal-backdrop center hidden">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-head">
+        <h3>Ubah Jumlah / Berat</h3>
+        <button type="button" id="btnCloseQty" class="btn-close">BATAL</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:18px;font-weight:900;" id="qtyItemName"></div>
+        <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:12px;" id="qtyItemMeta"></div>
+
+        <div class="chip-row hidden" id="qtyUnitGroup">
+          <button type="button" class="btn-chip active" data-qunit="kg">kg</button>
+          <button type="button" class="btn-chip" data-qunit="gram">gram</button>
+        </div>
+
+        <div class="field">
+          <label for="qtyModalInput" id="qtyModalLabel">Jumlah</label>
+          <input id="qtyModalInput" type="text" inputmode="decimal" placeholder="Contoh: 1 atau 0,5">
+        </div>
+
+        <div class="pay-total" style="padding:10px;">
+          <div class="lbl" id="qtyPreviewLabel">KONVERSI STOK &amp; ESTIMASI HARGA</div>
+          <div class="num" style="font-size:24px;" id="qtyPreviewVal">-</div>
+          <div id="qtyPreviewSub" style="font-size:12px;font-weight:700;color:var(--muted);margin-top:2px;"></div>
+        </div>
+
+        <button type="button" id="btnSaveQty" class="btn-success full-btn">TERAPKAN JUMLAH</button>
+      </div>
+    </div>
+  </div>
   <script>
     (function () {
       'use strict';
@@ -1132,6 +1219,8 @@
       var editingOvrCode = null;
       var ovrMode = 'price';
       var ovrReason = 'Langganan';
+      var editingQtyCode = null;
+      var qtyUnitMode = 'kg';
 
       function $(id) { return document.getElementById(id); }
 
@@ -1379,9 +1468,10 @@
           var tierBadge = tiers.length > 0
             ? '<span class="badge-grosir">Grosir ≥' + tiers[0].minQty + ': ' + rupiah(tiers[0].price) + '</span>'
             : '';
+          var stkFmt = fmtQtyNum_(p.stock) + ' ' + escHtml(p.unit || 'pcs');
           var stkTxt = Number(p.stock) <= 0
-            ? '<span class="badge-habis">Stok: ' + p.stock + '</span>'
-            : 'Stok: ' + p.stock;
+            ? '<span class="badge-habis">Stok: ' + stkFmt + '</span>'
+            : 'Stok: ' + stkFmt;
           html +=
             '<button type="button" class="search-opt" data-pick="' + escHtml(p.code) + '">' +
               '<div>' +
@@ -1580,20 +1670,47 @@
 
       /* ============ KERANJANG, HARGA TIER & DISKON KHUSUS ============ */
       function computeCartLine(item) {
-        var auto = getAutoTierPrice(item.code, item.qty, item.normalPrice);
-        var tierPrice = auto.price;
-        var dealPrice = (item.overridePrice != null) ? item.overridePrice : tierPrice;
+        var qty = bulatQty_(item.qty);
+        var auto = getAutoTierPrice(item.code, qty, item.normalPrice);
+        var tierPrice = Math.round(Number(auto.price || 0));
+        var hpp = Number(item.hpp || 0);
+        var stdSubtotal = Math.round(qty * tierPrice);
+        var hppSubtotal = Math.round(qty * hpp);
+
+        var hasSubOverride = (item.overrideSubtotal != null && item.overrideSubtotal !== '' && isFinite(Number(item.overrideSubtotal)));
+        var hasUnitOverride = (item.overridePrice != null && item.overridePrice !== '' && isFinite(Number(item.overridePrice)));
+
+        var subtotal, dealPrice;
+        if (hasSubOverride) {
+          subtotal = Math.round(Number(item.overrideSubtotal));
+          dealPrice = qty > 0 ? Math.round(subtotal / qty) : 0;
+        } else if (hasUnitOverride) {
+          dealPrice = Math.round(Number(item.overridePrice));
+          subtotal = Math.round(qty * dealPrice);
+        } else {
+          dealPrice = tierPrice;
+          subtotal = stdSubtotal;
+        }
+
         var isTierApplied = auto.minQty > 0 && tierPrice < item.normalPrice;
-        var isOverride = (item.overridePrice != null) && (item.overridePrice !== tierPrice);
-        var isLoss = dealPrice < item.hpp;
+        var isDiscount = subtotal < stdSubtotal;
+        var isMarkup = subtotal > stdSubtotal;
+        var isOverride = isDiscount || isMarkup;
+        var isLoss = hasSubOverride ? (subtotal < hppSubtotal) : (dealPrice < hpp);
+
         return {
           tierPrice: tierPrice,
           tierMinQty: auto.minQty,
           dealPrice: dealPrice,
+          stdSubtotal: stdSubtotal,
+          hppSubtotal: hppSubtotal,
           isTierApplied: isTierApplied,
           isOverride: isOverride,
+          isDiscount: isDiscount,
+          isMarkup: isMarkup,
+          isSubOverride: hasSubOverride,
           isLoss: isLoss,
-          subtotal: dealPrice * item.qty
+          subtotal: subtotal
         };
       }
 
@@ -1611,28 +1728,40 @@
         }
         var found = null;
         for (var i = 0; i < cart.length; i++) if (cart[i].code === prod.code) { found = cart[i]; break; }
-        if (found) found.qty += 1;
-        else {
+        var hadSubReset = false;
+        if (found) {
+          hadSubReset = (found.overrideSubtotal != null);
+          found.qty = bulatQty_(found.qty + 1);
+          found.unitInput = found.unit;
+          found.qtyInput = found.qty;
+          resetSubOverride_(found);
+        } else {
           cart.push({
             code: prod.code, name: prod.name, unit: prod.unit || 'pcs',
             normalPrice: Number(prod.price) || 0, hpp: Number(prod.hpp) || 0,
-            qty: 1, overridePrice: null, overrideReason: 'Tidak Ada'
+            qty: 1, unitInput: prod.unit || 'pcs', qtyInput: 1,
+            overridePrice: null, overrideSubtotal: null, overrideReason: 'Tidak Ada'
           });
         }
         var ln = computeCartLine(found || cart[cart.length - 1]);
         beep(true); flashScreen(true);
-        setStatus('ok', '+ ' + prod.name, sourceLabel + ' • ' + rupiah(ln.dealPrice) + (ln.isTierApplied ? ' (Harga Grosir)' : ''));
+        setStatus(
+          'ok',
+          '+ ' + prod.name,
+          sourceLabel + ' • ' + rupiah(ln.dealPrice) + (ln.isTierApplied ? ' (Harga Grosir)' : '') + (hadSubReset ? ' • Harga manual direset' : '')
+        );
         renderCart();
         return true;
       }
 
       function getCartTotals() {
-        var items = 0, total = 0;
+        var items = 0, total = 0, hasWeight = false;
         for (var i = 0; i < cart.length; i++) {
-          items += cart[i].qty;
+          items += bulatQty_(cart[i].qty);
+          if (isWeightUnit_(cart[i].unit)) hasWeight = true;
           total += computeCartLine(cart[i]).subtotal;
         }
-        return { items: items, total: total };
+        return { items: bulatQty_(items), lineCount: cart.length, hasWeight: hasWeight, total: Math.round(total) };
       }
 
       function renderCart() {
@@ -1649,9 +1778,13 @@
             var priceLine = (ln.dealPrice !== it.normalPrice)
               ? '<span class="strike">' + rupiah(it.normalPrice) + '</span>' + rupiah(ln.dealPrice) + '/' + escHtml(it.unit)
               : rupiah(ln.dealPrice) + '/' + escHtml(it.unit);
+            var weightNote = (isWeightUnit_(it.unit) && bulatQty_(it.qty) < 1)
+              ? fmtQtyNum_(it.qty) + ' kg • '
+              : '';
             var tags = '';
-            if (ln.isTierApplied) tags += '<span class="pill-tag pill-tier">Grosir ≥' + ln.tierMinQty + '</span>';
-            if (ln.isOverride) tags += '<span class="pill-tag pill-disc">Diskon: ' + escHtml(it.overrideReason) + '</span>';
+            if (ln.isTierApplied) tags += '<span class="pill-tag pill-tier">Grosir ≥' + fmtQtyNum_(ln.tierMinQty) + ' ' + escHtml(it.unit) + '</span>';
+            if (ln.isDiscount) tags += '<span class="pill-tag pill-disc">Diskon: ' + escHtml(it.overrideReason) + '</span>';
+            if (ln.isMarkup) tags += '<span class="pill-tag pill-markup">Manual +: ' + escHtml(it.overrideReason) + '</span>';
             if (ln.isLoss) tags += '<span class="pill-tag pill-loss">JUAL RUGI!</span>';
 
             html +=
@@ -1659,7 +1792,7 @@
                 '<div class="cart-item-top">' +
                   '<div>' +
                     '<div class="cart-item-name">' + escHtml(it.name) + '</div>' +
-                    '<div class="cart-item-meta">' + escHtml(it.code) + ' • ' + priceLine + '</div>' +
+                    '<div class="cart-item-meta">' + escHtml(it.code) + ' • ' + weightNote + priceLine + '</div>' +
                     (tags ? '<div>' + tags + '</div>' : '') +
                   '</div>' +
                   '<div class="cart-item-sub">' + rupiah(ln.subtotal) + '</div>' +
@@ -1667,7 +1800,7 @@
                 '<div class="cart-item-controls">' +
                   '<div class="qty-box">' +
                     '<button type="button" class="btn-qty" data-act="dec" data-code="' + escHtml(it.code) + '">−</button>' +
-                    '<span class="qty-val">' + it.qty + '</span>' +
+                    '<button type="button" class="btn-qty-val" data-act="qty" data-code="' + escHtml(it.code) + '" title="Ketuk untuk ubah jumlah/berat">' + escHtml(fmtQtyCart_(it.qty, it.unit)) + '</button>' +
                     '<button type="button" class="btn-qty" data-act="inc" data-code="' + escHtml(it.code) + '">+</button>' +
                   '</div>' +
                   '<div class="cart-actions-right">' +
@@ -1680,7 +1813,9 @@
           list.innerHTML = html;
         }
         var t = getCartTotals();
-        $('totalItems').textContent = t.items;
+        $('totalItems').textContent = t.hasWeight
+          ? (t.lineCount + ' jenis')
+          : (t.items + ' barang');
         $('totalAmount').textContent = rupiah(t.total);
         $('btnPay').disabled = cart.length === 0;
         $('btnClearCart').disabled = cart.length === 0;
@@ -1695,45 +1830,222 @@
         for (var i = 0; i < cart.length; i++) if (cart[i].code === code) { idx = i; break; }
         if (idx < 0) return;
 
-        if (act === 'inc') { cart[idx].qty += 1; renderCart(); }
-        else if (act === 'dec') {
-          if (cart[idx].qty > 1) { cart[idx].qty -= 1; renderCart(); }
-          else openConfirm('Hapus Barang?', 'Hapus "' + cart[idx].name + '" dari keranjang?', function () { cart.splice(idx, 1); renderCart(); });
+        if (act === 'inc') {
+          cart[idx].qty = bulatQty_(cart[idx].qty + 1);
+          cart[idx].unitInput = cart[idx].unit;
+          cart[idx].qtyInput = cart[idx].qty;
+          resetSubOverride_(cart[idx]);
+          renderCart();
+        } else if (act === 'dec') {
+          if (cart[idx].qty > 1) {
+            cart[idx].qty = bulatQty_(cart[idx].qty - 1);
+            cart[idx].unitInput = cart[idx].unit;
+            cart[idx].qtyInput = cart[idx].qty;
+            resetSubOverride_(cart[idx]);
+            renderCart();
+          } else {
+            openConfirm('Hapus Barang?', 'Hapus "' + cart[idx].name + '" dari keranjang?', function () { cart.splice(idx, 1); renderCart(); });
+          }
         } else if (act === 'del') {
           openConfirm('Hapus Barang?', 'Hapus "' + cart[idx].name + '" dari keranjang?', function () { cart.splice(idx, 1); renderCart(); });
         } else if (act === 'ovr') {
           openOverrideModal(cart[idx]);
+        } else if (act === 'qty') {
+          openQtyModal(cart[idx]);
         }
       });
 
+      /* ============ MODAL UBAH QTY / BERAT (KG & GRAM) ============ */
+      function getQtyModalItem_() {
+        for (var i = 0; i < cart.length; i++) if (cart[i].code === editingQtyCode) return cart[i];
+        return null;
+      }
+
+      function computeQtyPreview_() {
+        var item = getQtyModalItem_();
+        if (!item) return null;
+        var raw = $('qtyModalInput').value.trim();
+        var q = raw ? parseQtyId_(raw) : NaN;
+        var isW = isWeightUnit_(item.unit);
+
+        if (!isFinite(q) || q <= 0) {
+          $('qtyPreviewVal').textContent = '-';
+          $('qtyPreviewSub').textContent = 'Masukkan angka lebih dari 0';
+          return null;
+        }
+
+        if (!isW && Math.abs(q - Math.round(q)) > 1e-6) {
+          $('qtyPreviewVal').textContent = 'Tidak Valid';
+          $('qtyPreviewSub').textContent = 'Produk bersatuan "' + item.unit + '" wajib bilangan bulat.';
+          return null;
+        }
+
+        var qtyDasar = isW
+          ? (qtyUnitMode === 'gram' ? bulatQty_(q / 1000) : bulatQty_(q))
+          : Math.round(q);
+
+        if (qtyDasar <= 0) {
+          $('qtyPreviewVal').textContent = '-';
+          $('qtyPreviewSub').textContent = 'Minimal 1 gram (0,001 kg).';
+          return null;
+        }
+
+        var auto = getAutoTierPrice(item.code, qtyDasar, item.normalPrice);
+        var est = Math.round(qtyDasar * auto.price);
+        var pr = findProduct(item.code);
+        var warn = (pr && qtyDasar > Number(pr.stock || 0)) ? ' • Melebihi stok (' + fmtQtyNum_(pr.stock) + ')' : '';
+
+        if (isW && qtyUnitMode === 'gram') {
+          $('qtyPreviewVal').textContent = fmtQtyNum_(qtyDasar) + ' kg';
+          $('qtyPreviewSub').textContent = fmtQtyNum_(q) + ' gram = ' + fmtQtyNum_(qtyDasar) + ' kg • Est. ' + rupiah(est) + warn;
+        } else {
+          $('qtyPreviewVal').textContent = fmtQtyNum_(qtyDasar) + ' ' + item.unit;
+          $('qtyPreviewSub').textContent = 'Est. ' + rupiah(est) + (auto.minQty > 0 && auto.price < item.normalPrice ? ' (Harga Grosir)' : '') + warn;
+        }
+        return { qtyDasar: qtyDasar, qtyInput: q, unitMode: isW ? qtyUnitMode : (item.unit || 'pcs') };
+      }
+
+      function syncQtyUnitChips_(isW) {
+        $('qtyUnitGroup').classList.toggle('hidden', !isW);
+        var btns = $('qtyUnitGroup').querySelectorAll('button[data-qunit]');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle('active', btns[i].getAttribute('data-qunit') === qtyUnitMode);
+        }
+        $('qtyModalLabel').textContent = isW
+          ? (qtyUnitMode === 'gram' ? 'Berat dalam gram (Contoh: 250 atau 400)' : 'Berat dalam kg (Contoh: 1 atau 0,5)')
+          : 'Jumlah (' + (getQtyModalItem_() ? getQtyModalItem_().unit : 'pcs') + ')';
+      }
+
+      function openQtyModal(item) {
+        editingQtyCode = item.code;
+        var isW = isWeightUnit_(item.unit);
+        var pr = findProduct(item.code);
+        $('qtyItemName').textContent = item.name;
+        $('qtyItemMeta').textContent = 'Stok saat ini: ' + (pr ? fmtQtyNum_(pr.stock) : '?') + ' ' + item.unit + ' • Normal: ' + rupiah(item.normalPrice) + '/' + item.unit;
+
+        if (isW && (item.unitInput === 'gram' || bulatQty_(item.qty) < 1)) {
+          qtyUnitMode = 'gram';
+          $('qtyModalInput').value = String(Math.round(bulatQty_(item.qty) * 1000));
+        } else if (isW) {
+          qtyUnitMode = 'kg';
+          $('qtyModalInput').value = String(bulatQty_(item.qty)).replace('.', ',');
+        } else {
+          qtyUnitMode = item.unit || 'pcs';
+          $('qtyModalInput').value = String(Math.round(item.qty));
+        }
+        syncQtyUnitChips_(isW);
+        computeQtyPreview_();
+        $('modalQty').classList.remove('hidden');
+        setTimeout(function () { $('qtyModalInput').focus(); $('qtyModalInput').select(); }, 80);
+      }
+
+      $('qtyUnitGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-qunit]'); if (!btn) return;
+        var next = btn.getAttribute('data-qunit');
+        if (next === qtyUnitMode) return;
+        var raw = $('qtyModalInput').value.trim();
+        var q = raw ? parseQtyId_(raw) : NaN;
+        if (isFinite(q) && q > 0) {
+          if (qtyUnitMode === 'kg' && next === 'gram') {
+            $('qtyModalInput').value = String(Math.round(q * 1000));
+          } else if (qtyUnitMode === 'gram' && next === 'kg') {
+            $('qtyModalInput').value = String(bulatQty_(q / 1000)).replace('.', ',');
+          }
+        }
+        qtyUnitMode = next;
+        syncQtyUnitChips_(true);
+        computeQtyPreview_();
+      });
+
+      $('qtyModalInput').addEventListener('input', computeQtyPreview_);
+      $('btnCloseQty').addEventListener('click', function () { $('modalQty').classList.add('hidden'); });
+      $('btnSaveQty').addEventListener('click', function () {
+        var item = getQtyModalItem_(); if (!item) return;
+        var res = computeQtyPreview_();
+        if (!res) { alert('Masukkan jumlah/berat yang valid.'); return; }
+        var isW = isWeightUnit_(item.unit);
+        var pr = findProduct(item.code);
+        if (isW && qtyUnitMode === 'kg' && res.qtyDasar > 10 && (res.qtyDasar % 25 !== 0 || (pr && res.qtyDasar > Number(pr.stock || 0)))) {
+          if (!confirm('Yakin jual ' + fmtQtyNum_(res.qtyDasar) + ' kg?\nPastikan bukan ' + fmtQtyNum_(res.qtyDasar) + ' gram!')) return;
+        }
+        if (isW && qtyUnitMode === 'gram' && res.qtyDasar > 50) {
+          if (!confirm('Yakin jual ' + Math.round(res.qtyDasar * 1000) + ' gram (' + fmtQtyNum_(res.qtyDasar) + ' kg)?')) return;
+        }
+        var hadSub = (item.overrideSubtotal != null);
+        item.qty = res.qtyDasar;
+        item.qtyInput = res.qtyInput;
+        item.unitInput = res.unitMode;
+        resetSubOverride_(item);
+        $('modalQty').classList.add('hidden');
+        renderCart();
+        if (hadSub) setStatus('warn', 'Harga Manual Direset', 'Berat berubah — silakan atur ulang harga manual jika perlu.');
+      });
+
       /* ============ MODAL OVERRIDE HARGA ============ */
+      function getOvrCalc_(item) {
+        var qty = bulatQty_(item.qty);
+        var base = Math.round(getAutoTierPrice(item.code, qty, item.normalPrice).price);
+        var stdSub = Math.round(qty * base);
+        var hppSub = Math.round(qty * Number(item.hpp || 0));
+        var val = Number($('ovrValueInput').value) || 0;
+        var unitRes = base, subRes = stdSub;
+
+        if (ovrMode === 'subtotal') {
+          subRes = Math.max(0, Math.round(val));
+          unitRes = qty > 0 ? Math.round(subRes / qty) : 0;
+        } else if (ovrMode === 'price') {
+          unitRes = Math.max(0, Math.round(val));
+          subRes = Math.round(qty * unitRes);
+        } else if (ovrMode === 'rp') {
+          unitRes = Math.max(0, Math.round(base - val));
+          subRes = Math.round(qty * unitRes);
+        } else if (ovrMode === 'pct') {
+          unitRes = Math.max(0, Math.round(base * (1 - Math.min(100, Math.max(0, val)) / 100)));
+          subRes = Math.round(qty * unitRes);
+        }
+
+        var isLoss = (ovrMode === 'subtotal') ? (subRes < hppSub) : (unitRes < Number(item.hpp || 0));
+        return { base: base, stdSubtotal: stdSub, hppSubtotal: hppSub, unitPrice: unitRes, subtotal: subRes, isLoss: isLoss };
+      }
+
       function computeOvrPreview() {
         var item = null;
         for (var i = 0; i < cart.length; i++) if (cart[i].code === editingOvrCode) { item = cart[i]; break; }
-        if (!item) return 0;
-        var base = getAutoTierPrice(item.code, item.qty, item.normalPrice).price;
-        var val = Number($('ovrValueInput').value) || 0;
-        var result = base;
-        if (ovrMode === 'price') result = Math.max(0, Math.round(val));
-        else if (ovrMode === 'rp') result = Math.max(0, Math.round(base - val));
-        else if (ovrMode === 'pct') result = Math.max(0, Math.round(base * (1 - Math.min(100, Math.max(0, val)) / 100)));
-
-        $('ovrPreviewPrice').textContent = rupiah(result);
-        var isLoss = result < item.hpp;
-        $('ovrLossWarn').classList.toggle('hidden', !isLoss);
-        $('ovrLossConfirmWrap').classList.toggle('hidden', !isLoss);
-        return result;
+        if (!item) return null;
+        var c = getOvrCalc_(item);
+        if (ovrMode === 'subtotal') {
+          $('ovrPreviewLabel').textContent = 'TOTAL HARGA BARIS (' + fmtQtyCart_(item.qty, item.unit) + ')';
+          $('ovrPreviewPrice').textContent = rupiah(c.subtotal);
+          $('ovrPreviewSub').textContent = 'Standar: ' + rupiah(c.stdSubtotal) + ' • ≈ ' + rupiah(c.unitPrice) + '/' + item.unit;
+        } else {
+          $('ovrPreviewLabel').textContent = 'HARGA DEAL FINAL PER ' + String(item.unit || 'pcs').toUpperCase();
+          $('ovrPreviewPrice').textContent = rupiah(c.unitPrice);
+          $('ovrPreviewSub').textContent = 'Total baris: ' + rupiah(c.subtotal) + ' (Standar: ' + rupiah(c.stdSubtotal) + ')';
+        }
+        $('ovrLossWarn').classList.toggle('hidden', !c.isLoss);
+        $('ovrLossConfirmWrap').classList.toggle('hidden', !c.isLoss);
+        return c;
       }
 
       function openOverrideModal(item) {
         editingOvrCode = item.code;
         var ln = computeCartLine(item);
         $('ovrItemName').textContent = item.name;
-        $('ovrMeta').textContent = 'Qty: ' + item.qty + ' • Harga acuan saat ini: ' + rupiah(ln.tierPrice);
-        ovrMode = 'price';
-        ovrReason = item.overrideReason && item.overrideReason !== 'Tidak Ada' ? item.overrideReason : 'Langganan';
-        $('ovrValueLabel').textContent = 'Harga Satuan Baru (Rp)';
-        $('ovrValueInput').value = String(ln.dealPrice);
+        $('ovrMeta').textContent = 'Qty: ' + fmtQtyCart_(item.qty, item.unit) + ' • Standar: ' + rupiah(ln.stdSubtotal) + ' (' + rupiah(ln.tierPrice) + '/' + item.unit + ')';
+
+        if (item.overrideSubtotal != null || (isWeightUnit_(item.unit) && bulatQty_(item.qty) < 1 && item.overridePrice == null)) {
+          ovrMode = 'subtotal';
+          $('ovrValueLabel').textContent = 'Total Harga Baris (Rp)';
+          $('ovrValueInput').value = String(ln.subtotal);
+        } else {
+          ovrMode = 'price';
+          $('ovrValueLabel').textContent = 'Harga Satuan Baru (Rp / ' + item.unit + ')';
+          $('ovrValueInput').value = String(ln.dealPrice);
+        }
+
+        ovrReason = item.overrideReason && item.overrideReason !== 'Tidak Ada'
+          ? item.overrideReason
+          : (ovrMode === 'subtotal' ? 'Pesanan Khusus' : 'Langganan');
         $('ovrLossConfirm').checked = false;
 
         var mBtns = $('ovrModeGroup').querySelectorAll('button');
@@ -1752,9 +2064,11 @@
         for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
         var item = null;
         for (var k = 0; k < cart.length; k++) if (cart[k].code === editingOvrCode) { item = cart[k]; break; }
-        var base = item ? getAutoTierPrice(item.code, item.qty, item.normalPrice).price : 0;
-        if (ovrMode === 'price') { $('ovrValueLabel').textContent = 'Harga Satuan Baru (Rp)'; $('ovrValueInput').value = String(base); }
-        else if (ovrMode === 'rp') { $('ovrValueLabel').textContent = 'Potongan Nominal per pcs (Rp)'; $('ovrValueInput').value = '500'; }
+        var base = item ? Math.round(getAutoTierPrice(item.code, bulatQty_(item.qty), item.normalPrice).price) : 0;
+        var stdSub = item ? Math.round(bulatQty_(item.qty) * base) : 0;
+        if (ovrMode === 'subtotal') { $('ovrValueLabel').textContent = 'Total Harga Baris (Rp)'; $('ovrValueInput').value = String(stdSub); }
+        else if (ovrMode === 'price') { $('ovrValueLabel').textContent = 'Harga Satuan Baru (Rp / ' + (item ? item.unit : 'pcs') + ')'; $('ovrValueInput').value = String(base); }
+        else if (ovrMode === 'rp') { $('ovrValueLabel').textContent = 'Potongan Nominal per ' + (item ? item.unit : 'pcs') + ' (Rp)'; $('ovrValueInput').value = '500'; }
         else { $('ovrValueLabel').textContent = 'Diskon Persen (%)'; $('ovrValueInput').value = '10'; }
         computeOvrPreview();
       });
@@ -1772,6 +2086,7 @@
         for (var i = 0; i < cart.length; i++) {
           if (cart[i].code === editingOvrCode) {
             cart[i].overridePrice = null;
+            cart[i].overrideSubtotal = null;
             cart[i].overrideReason = 'Tidak Ada';
             break;
           }
@@ -1784,25 +2099,40 @@
         var item = null;
         for (var i = 0; i < cart.length; i++) if (cart[i].code === editingOvrCode) { item = cart[i]; break; }
         if (!item) return;
-        var newPrice = computeOvrPreview();
-        var isLoss = newPrice < item.hpp;
-        if (isLoss && !$('ovrLossConfirm').checked) {
+        var calc = computeOvrPreview();
+        if (!calc) return;
+        if (calc.isLoss && !$('ovrLossConfirm').checked) {
           alert('Centang kotak konfirmasi "Saya yakin tetap jual rugi" terlebih dahulu.');
           return;
         }
+        if (calc.stdSubtotal > 0 && calc.subtotal > calc.stdSubtotal * 2) {
+          if (!confirm('Total harga (' + rupiah(calc.subtotal) + ') lebih dari 2x lipat harga standar (' + rupiah(calc.stdSubtotal) + ').\nYakin tidak kelebihan nol?')) return;
+        }
         function applyOvr() {
-          var tierBase = getAutoTierPrice(item.code, item.qty, item.normalPrice).price;
-          if (newPrice >= tierBase) {
-            item.overridePrice = (newPrice === tierBase) ? null : newPrice;
-            item.overrideReason = (newPrice === tierBase) ? 'Tidak Ada' : ovrReason;
+          if (ovrMode === 'subtotal') {
+            if (calc.subtotal === calc.stdSubtotal) {
+              item.overrideSubtotal = null;
+              item.overridePrice = null;
+              item.overrideReason = 'Tidak Ada';
+            } else {
+              item.overrideSubtotal = calc.subtotal;
+              item.overridePrice = null;
+              item.overrideReason = ovrReason;
+            }
           } else {
-            item.overridePrice = newPrice;
-            item.overrideReason = ovrReason;
+            item.overrideSubtotal = null;
+            if (calc.unitPrice === calc.base) {
+              item.overridePrice = null;
+              item.overrideReason = 'Tidak Ada';
+            } else {
+              item.overridePrice = calc.unitPrice;
+              item.overrideReason = ovrReason;
+            }
           }
           $('modalOverride').classList.add('hidden');
           renderCart();
         }
-        if (isLoss && settings.lockLossPin) {
+        if (calc.isLoss && settings.lockLossPin) {
           openPinModal('PIN Admin (Jual Rugi)', true, function () { applyOvr(); });
         } else {
           applyOvr();
@@ -1821,7 +2151,7 @@
       var hidBuffer = '', hidLastTime = 0;
       document.addEventListener('keydown', function (e) {
         if ($('viewCashier').classList.contains('hidden')) return;
-        if (!$('modalPay').classList.contains('hidden') || !$('modalPin').classList.contains('hidden') || !$('modalOverride').classList.contains('hidden')) return;
+        if (!$('modalPay').classList.contains('hidden') || !$('modalPin').classList.contains('hidden') || !$('modalOverride').classList.contains('hidden') || !$('modalQty').classList.contains('hidden')) return;
         var active = document.activeElement;
         if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
         var now = Date.now();
@@ -2030,7 +2360,8 @@
       $('btnClearTestLog').addEventListener('click', function () { testLog = []; rejectedCount = 0; lastAcceptedCode = ''; updateDiagUI(); });
 
       /* ============ PEMBAYARAN (TERHUBUNG KE SHEETS ATAU LOKAL) ============ */
-      function updatePayChange() {
+function updatePayChange() {
+        if ($('posisiBayar').value !== 'LUNAS') { $('btnConfirmPay').disabled = false; return; }
         var total = getCartTotals().total;
         if (payMethod !== 'TUNAI') { $('btnConfirmPay').disabled = false; return; }
         var diff = (Number($('cashInput').value) || 0) - total;
@@ -2045,18 +2376,26 @@
       }
       function setPayMethod(m) {
         payMethod = m;
+        var isNonLunas = $('posisiBayar').value !== 'LUNAS';
         $('btnMethodCash').classList.toggle('active', m === 'TUNAI');
         $('btnMethodQris').classList.toggle('active', m === 'QRIS');
         $('btnMethodTransfer').classList.toggle('active', m === 'TRANSFER');
-        $('cashSection').classList.toggle('hidden', m !== 'TUNAI');
+        $('cashSection').classList.toggle('hidden', isNonLunas || m !== 'TUNAI');
         $('qrisSection').classList.toggle('hidden', m !== 'QRIS');
         $('transferSection').classList.toggle('hidden', m !== 'TRANSFER');
         updatePayChange();
       }
       $('btnPay').addEventListener('click', function () {
         var t = getCartTotals(); if (t.total <= 0) return;
-        $('payTotalDisplay').textContent = rupiah(t.total); $('cashInput').value = String(t.total);
-        setPayMethod('TUNAI'); $('modalPay').classList.remove('hidden');
+        $('payTotalDisplay').textContent = rupiah(t.total);
+        $('cashInput').value = String(t.total);
+        $('posisiBayar').value = 'LUNAS';
+        $('namaPelanggan').value = '';
+        $('bayarAwal').value = '';
+        $('jatuhTempoCatatan').value = '';
+        setPayMethod('TUNAI');
+        aturPosisiBayarUI();
+        $('modalPay').classList.remove('hidden');
       });
       $('btnClosePay').addEventListener('click', function () { $('modalPay').classList.add('hidden'); });
       $('btnMethodCash').addEventListener('click', function () { setPayMethod('TUNAI'); });
@@ -2078,47 +2417,61 @@
           else if (tr.status === 'VOID') voidC++;
         }
         var modal = 0; for (var j=0;j<db.products.length;j++) modal += (Number(db.products[j].stock)||0) * (Number(db.products[j].hpp)||0);
-        db.summary.trxDone = done; db.summary.trxVoid = voidC; db.summary.omzet = omz;
-        db.summary.hppTerjual = hppT; db.summary.diskonTotal = disc;
-        db.summary.labaKotor = omz - hppT;
-        db.summary.labaBersih = (omz - hppT) - (db.summary.rusak||0) - (db.summary.hilang||0) - (db.summary.biayaOp||0);
-        db.summary.modalRak = modal;
+        db.summary.trxDone = done; db.summary.trxVoid = voidC; db.summary.omzet = Math.round(omz);
+        db.summary.hppTerjual = Math.round(hppT); db.summary.diskonTotal = Math.round(disc);
+        db.summary.labaKotor = Math.round(omz - hppT);
+        db.summary.labaBersih = Math.round((omz - hppT) - (db.summary.rusak||0) - (db.summary.hilang||0) - (db.summary.biayaOp||0));
+        db.summary.modalRak = Math.round(modal);
       }
 
       $('btnConfirmPay').addEventListener('click', async function () {
         var t = getCartTotals();
-        var paid = payMethod === 'TUNAI' ? (Number($('cashInput').value) || 0) : t.total;
-        if (payMethod === 'TUNAI' && paid < t.total) return;
+        var totalPay = t.total;
+        var posBayar = $('posisiBayar').value;
+        var paid = payMethod === 'TUNAI' ? (Number($('cashInput').value) || 0) : totalPay;
+        if (posBayar === 'LUNAS' && payMethod === 'TUNAI' && paid < totalPay) return;
+
+        var namaPlg = $('namaPelanggan').value.trim();
+        var dpAwal = posBayar === 'KASBON' ? 0 : Math.round(Number($('bayarAwal').value || 0));
+        if (posBayar !== 'LUNAS') {
+          if (!namaPlg) { alert('Nama pelanggan wajib diisi untuk Kasbon / Kurang Bayar.'); return; }
+          if (posBayar === 'KURANG_BAYAR' && (isNaN(dpAwal) || dpAwal <= 0 || dpAwal >= totalPay)) {
+            alert('Bayar awal (DP) harus lebih dari Rp 0 dan di bawah total tagihan.\nJika Rp 0 pilih Kasbon Penuh; jika lunas pilih Lunas.');
+            return;
+          }
+        }
 
         var itemsPayload = cart.map(function (c) {
           var ln = computeCartLine(c);
-          return { sku: c.code, qty: c.qty, dealPrice: ln.dealPrice, reason: ln.isOverride ? c.overrideReason : 'Tidak Ada' };
+          return {
+            sku: c.code,
+            qty: bulatQty_(c.qty),
+            unitInput: c.unitInput || c.unit,
+            qtyInput: c.qtyInput != null ? c.qtyInput : bulatQty_(c.qty),
+            dealPrice: ln.dealPrice,
+            subtotalFinalManual: ln.isSubOverride ? ln.subtotal : null,
+            reason: ln.isOverride ? c.overrideReason : 'Tidak Ada'
+          };
         });
-
-        var posBayar = $('posisiBayar').value;
-        var totalPay = Number(($('payTotalDisplay').textContent || '').replace(/[^\d]/g, '')) || 0;
-        var namaPlg = $('namaPelanggan').value.trim();
-        var dpAwal = posBayar === 'KASBON' ? 0 : Number($('bayarAwal').value || 0);
-          if (posBayar !== 'LUNAS') {
-            if (!namaPlg) { alert('Nama pelanggan wajib diisi untuk Kasbon / Kurang Bayar.'); return; }
-            if (posBayar === 'KURANG_BAYAR' && (isNaN(dpAwal) || dpAwal < 0 || dpAwal >= totalPay)) {
-        alert('Bayar awal (DP) harus di bawah total tagihan. Jika dibayar penuh, pilih Lunas.');
-        return;
-      }
-    }
 
         var trxId = '';
         if (gasUrl) {
           setBusy(true, 'Menyimpan transaksi ke Google Sheets...');
           try {
-            var res = await gasPost({ action: 'saveTransaction', kasir: 'Kasir 1', method: payMethod, items: itemsPayload, posisiBayar: posBayar, namaPelanggan: posBayar === 'LUNAS' ? 'Umum' : namaPlg, bayarAwal: posBayar === 'LUNAS' ? totalPay : dpAwal, jatuhTempoCatatan: posBayar === 'LUNAS' ? '' : $('jatuhTempoCatatan').value.trim() });
+            var res = await gasPost({
+              action: 'saveTransaction', kasir: 'Kasir 1', method: payMethod, items: itemsPayload,
+              posisiBayar: posBayar,
+              namaPelanggan: posBayar === 'LUNAS' ? 'Umum' : namaPlg,
+              bayarAwal: posBayar === 'LUNAS' ? totalPay : dpAwal,
+              jatuhTempoCatatan: posBayar === 'LUNAS' ? '' : $('jatuhTempoCatatan').value.trim()
+            });
             applyServerState(res);
             trxId = res.trxId || 'TRX-OK';
             $('posisiBayar').value = 'LUNAS';
             $('namaPelanggan').value = '';
             $('bayarAwal').value = '';
             $('jatuhTempoCatatan').value = '';
-            $('wrapKasbon').classList.add('hidden');
+            aturPosisiBayarUI();
           } catch (err) {
             setBusy(false);
             alert('Gagal menyimpan ke Google Sheets:\n' + err.message);
@@ -2130,29 +2483,37 @@
           var subStd=0, discSum=0, hppSum=0, snapItems=[];
           for (var i=0;i<cart.length;i++) {
             var c = cart[i], ln = computeCartLine(c), pr = findProduct(c.code);
-            if (pr) pr.stock = (Number(pr.stock)||0) - c.qty;
-            subStd += ln.tierPrice * c.qty;
-            discSum += (ln.tierPrice - ln.dealPrice) * c.qty;
-            hppSum += c.hpp * c.qty;
+            if (pr) pr.stock = bulatQty_((Number(pr.stock)||0) - c.qty);
+            subStd += ln.stdSubtotal;
+            discSum += Math.max(0, ln.stdSubtotal - ln.subtotal);
+            hppSum += ln.hppSubtotal;
             snapItems.push({
-              code: c.code, name: c.name, qty: c.qty, normalRef: c.normalPrice,
-              tierPrice: ln.tierPrice, dealPrice: ln.dealPrice, discountUnit: ln.tierPrice - ln.dealPrice,
-              reason: ln.isOverride ? c.overrideReason : 'Tidak Ada', hppSnapshot: c.hpp,
-              subtotal: ln.subtotal, flag: ln.isLoss ? 'JUAL RUGI' : (ln.isOverride ? 'DISKON KHUSUS' : 'NORMAL')
+              code: c.code, name: c.name, qty: bulatQty_(c.qty), normalRef: c.normalPrice,
+              tierPrice: ln.tierPrice, dealPrice: ln.dealPrice,
+              discountUnit: ln.isDiscount ? Math.round((ln.stdSubtotal - ln.subtotal) / c.qty) : 0,
+              reason: ln.isOverride ? c.overrideReason : 'Tidak Ada', hppSnapshot: Math.round(c.hpp),
+              subtotal: ln.subtotal,
+              flag: ln.isLoss ? 'JUAL RUGI' : (ln.isMarkup ? 'MARKUP / PEMBULATAN' : (ln.isDiscount ? 'DISKON KHUSUS' : 'NORMAL'))
             });
           }
           db.transactions.unshift({
             id: trxId, time: new Date().toISOString().slice(0,10), kasir: 'Kasir 1', method: payMethod,
-            subtotalStd: subStd, discount: discSum, total: t.total, totalHpp: hppSum,
-            grossProfit: t.total - hppSum, status: 'SELESAI', items: snapItems
+            subtotalStd: subStd, discount: discSum, total: totalPay, totalHpp: hppSum,
+            grossProfit: totalPay - hppSum, status: 'SELESAI',
+            statusBayar: posBayar, namaPelanggan: posBayar === 'LUNAS' ? 'Umum' : namaPlg,
+            items: snapItems
           });
           recomputeLocalSummary(); saveLocal();
         }
 
-        var chgTxt = payMethod === 'TUNAI' ? 'Kembalian: ' + rupiah(paid - t.total) : 'Lunas via ' + payMethod;
+        var chgTxt;
+        if (posBayar === 'KASBON') chgTxt = 'Kasbon • Sisa: ' + rupiah(totalPay);
+        else if (posBayar === 'KURANG_BAYAR') chgTxt = 'DP ' + rupiah(dpAwal) + ' • Sisa: ' + rupiah(totalPay - dpAwal);
+        else chgTxt = payMethod === 'TUNAI' ? 'Kembalian: ' + rupiah(paid - totalPay) : 'Lunas via ' + payMethod;
+
         cart = []; renderCart(); $('modalPay').classList.add('hidden');
         $('doneTitle').textContent = gasUrl ? 'Tersimpan di Google Sheets' : 'Tersimpan (Mode Demo)';
-        $('doneSub').textContent = trxId + ' • ' + rupiah(t.total) + ' (' + payMethod + ')';
+        $('doneSub').textContent = trxId + ' • ' + rupiah(totalPay) + ' (' + payMethod + (posBayar !== 'LUNAS' ? ' • ' + namaPlg : '') + ')';
         $('doneChange').textContent = chgTxt;
         $('modalDone').classList.remove('hidden'); beep(true);
         setStatus('ok', 'Transaksi ' + trxId + ' Selesai', 'Siap melayani pembeli berikutnya');
@@ -2249,7 +2610,7 @@
           return '<div class="card-row">' +
             '<div>' +
               '<div class="card-row-title">' + escHtml(p.name) + '</div>' +
-              '<div class="card-row-sub">' + escHtml(p.code) + ' • ' + escHtml(p.unit) + ' • Jual ' + rupiah(p.price) + ' • HPP ' + rupiah(p.hpp) + ' • Stok ' + p.stock + (tc ? ' • ' + tc + ' grosir' : '') + '</div>' +
+              '<div class="card-row-sub">' + escHtml(p.code) + ' • ' + escHtml(p.unit) + ' • Jual ' + rupiah(p.price) + ' • HPP ' + rupiah(p.hpp) + ' • Stok ' + fmtQtyNum_(p.stock) + (tc ? ' • ' + tc + ' grosir' : '') + '</div>' +
             '</div>' +
             '<button type="button" class="btn-sm" data-edit="' + escHtml(p.code) + '">EDIT</button>' +
           '</div>';
@@ -2285,7 +2646,7 @@
             for (var i=0;i<db.transactions.length;i++) {
               if (db.transactions[i].id === trxId && db.transactions[i].status !== 'VOID') {
                 db.transactions[i].status = 'VOID';
-                (db.transactions[i].items||[]).forEach(function (it) { var pr=findProduct(it.code); if(pr) pr.stock += it.qty; });
+                (db.transactions[i].items||[]).forEach(function (it) { var pr=findProduct(it.code); if(pr) pr.stock = bulatQty_(pr.stock + it.qty); });
                 break;
               }
             }
@@ -2294,28 +2655,104 @@
         });
       });
 
-      /* ============ MUTASI STOK (DENGAN PREVIEW HPP) & BIAYA ============ */
-      function updateMutPreview() {
+/* ============ MUTASI STOK (DENGAN PREVIEW HPP & KEMASAN) & BIAYA ============ */
+      function getMutCalc_() {
         var jenis = $('mutJenis').value;
-        $('mutPriceWrap').classList.toggle('hidden', jenis !== 'MASUK_BELI');
         var pr = findProduct($('mutSkuSelected').value);
-        if (!pr || jenis !== 'MASUK_BELI') { $('mutHppPreview').textContent = ''; return; }
-        var qty = Number($('mutQty').value) || 0;
-        var beli = Number($('mutNominal').value) || 0;
-        if (qty <= 0 || beli <= 0) { $('mutHppPreview').textContent = 'Stok sekarang: ' + pr.stock + ' • HPP sekarang: ' + rupiah(pr.hpp); return; }
-        var newHpp = (pr.stock <= 0 || pr.hpp <= 0) ? beli : ((pr.stock * pr.hpp) + (qty * beli)) / (pr.stock + qty);
-        $('mutHppPreview').textContent = 'Pratinjau: Stok jadi ' + (pr.stock + qty) + ' • HPP rata-rata baru ≈ ' + rupiah(newHpp);
+        var isW = pr ? isWeightUnit_(pr.unit) : false;
+        var unitLbl = pr ? (pr.unit || 'pcs') : 'unit';
+
+        var pcRaw = $('mutPackCount').value.trim();
+        var psRaw = $('mutPackSize').value.trim();
+        var packName = $('mutPackName').value.trim();
+        var usePack = (jenis === 'MASUK_BELI' && (pcRaw !== '' || psRaw !== ''));
+
+        var qtyDasar = NaN, packErr = '', packNote = '';
+        if (usePack) {
+          var pc = parseQtyId_(pcRaw);
+          var ps = parseQtyId_(psRaw);
+          if (pcRaw === '' || psRaw === '' || !isFinite(pc) || !isFinite(ps) || pc <= 0 || ps <= 0) {
+            packErr = 'Isi Jml Kemasan dan Isi/Kemasan (> 0), atau kosongkan keduanya.';
+          } else {
+            qtyDasar = bulatQty_(pc * ps);
+            packNote = 'Kulakan ' + fmtQtyNum_(pc) + ' ' + (packName || 'kemasan') + ' x ' + fmtQtyNum_(ps) + ' ' + unitLbl;
+          }
+        } else {
+          var qRaw = $('mutQty').value.trim();
+          qtyDasar = qRaw ? parseQtyId_(qRaw) : NaN;
+        }
+
+        var priceMode = $('mutPriceMode').value;
+        var nomRaw = Number($('mutNominal').value) || 0;
+        var totalNilai = 0, nominalUnit = 0;
+        if (jenis === 'MASUK_BELI' && isFinite(qtyDasar) && qtyDasar > 0 && nomRaw > 0) {
+          if (priceMode === 'total') {
+            totalNilai = Math.round(nomRaw);
+            nominalUnit = Math.round(totalNilai / qtyDasar);
+          } else {
+            nominalUnit = Math.round(nomRaw);
+            totalNilai = Math.round(qtyDasar * nominalUnit);
+          }
+        }
+
+        return {
+          jenis: jenis, pr: pr, isW: isW, unitLbl: unitLbl,
+          usePack: usePack, packErr: packErr, packNote: packNote,
+          qtyDasar: qtyDasar, priceMode: priceMode,
+          nomRaw: nomRaw, totalNilai: totalNilai, nominalUnit: nominalUnit
+        };
       }
-      $('mutJenis').addEventListener('change', updateMutPreview);
-      $('mutQty').addEventListener('input', updateMutPreview);
-      $('mutNominal').addEventListener('input', updateMutPreview);
+
+      function updateMutPreview() {
+        var c = getMutCalc_();
+        var isBeli = (c.jenis === 'MASUK_BELI');
+        $('mutPackWrap').classList.toggle('hidden', !isBeli);
+        $('mutPriceWrap').classList.toggle('hidden', !isBeli);
+        $('mutQtyLabel').textContent = 'Jumlah Satuan Dasar (' + c.unitLbl + ')';
+        $('mutNominalLabel').textContent = c.priceMode === 'total'
+          ? 'Total Nota Asli (Rp)'
+          : 'Harga per ' + c.unitLbl + ' (Rp)';
+        $('mutNominal').placeholder = c.priceMode === 'total' ? 'Contoh: 287500' : 'Contoh: 11500';
+
+        $('mutQty').disabled = (c.usePack && !c.packErr && isFinite(c.qtyDasar));
+        if (c.usePack && !c.packErr && isFinite(c.qtyDasar)) {
+          $('mutQty').value = String(c.qtyDasar).replace('.', ',');
+          $('mutPackPreview').className = 'field-hint ok';
+          $('mutPackPreview').textContent = '= ' + fmtQtyNum_(c.qtyDasar) + ' ' + c.unitLbl + ' (otomatis dari kemasan)';
+        } else if (c.packErr) {
+          $('mutPackPreview').className = 'field-hint bad';
+          $('mutPackPreview').textContent = c.packErr;
+        } else {
+          $('mutPackPreview').className = 'field-hint';
+          $('mutPackPreview').textContent = 'Kosongkan jika langsung isi jumlah satuan dasar di bawah.';
+        }
+
+        if (!c.pr || !isBeli) { $('mutHppPreview').textContent = ''; return; }
+        if (!isFinite(c.qtyDasar) || c.qtyDasar <= 0 || c.totalNilai <= 0) {
+          $('mutHppPreview').textContent = 'Stok sekarang: ' + fmtQtyNum_(c.pr.stock) + ' ' + c.unitLbl + ' • HPP sekarang: ' + rupiah(c.pr.hpp);
+          return;
+        }
+        var oldStok = bulatQty_(c.pr.stock);
+        var oldVal = oldStok > 0 && c.pr.hpp > 0 ? oldStok * c.pr.hpp : 0;
+        var newStok = bulatQty_(oldStok + c.qtyDasar);
+        var newHpp = newStok > 0 ? (oldVal + c.totalNilai) / newStok : c.nominalUnit;
+        $('mutHppPreview').textContent =
+          'Masuk ' + fmtQtyNum_(c.qtyDasar) + ' ' + c.unitLbl + ' • Total ' + rupiah(c.totalNilai) +
+          ' (≈ ' + rupiah(c.totalNilai / c.qtyDasar) + '/' + c.unitLbl + ') → Stok jadi ' +
+          fmtQtyNum_(newStok) + ' • HPP baru ≈ ' + rupiah(newHpp);
+      }
+
+      ['mutJenis', 'mutPriceMode'].forEach(function (id) { $(id).addEventListener('change', updateMutPreview); });
+      ['mutQty', 'mutNominal', 'mutPackCount', 'mutPackSize', 'mutPackName'].forEach(function (id) {
+        $(id).addEventListener('input', updateMutPreview);
+      });
 
       $('mutSearchInput').addEventListener('input', function () {
         var q = this.value.trim(); var dd = $('mutSearchDrop');
         if (!q) { dd.classList.add('hidden'); return; }
         var res = searchProducts(q, false).slice(0, 12);
         dd.innerHTML = res.length ? res.map(function (p) {
-          return '<button type="button" class="search-opt" data-mpick="' + escHtml(p.code) + '"><div><div class="search-opt-name">' + escHtml(p.name) + '</div><div class="search-opt-meta">' + escHtml(p.code) + ' • Stok: ' + p.stock + ' • HPP: ' + rupiah(p.hpp) + '</div></div></button>';
+          return '<button type="button" class="search-opt" data-mpick="' + escHtml(p.code) + '"><div><div class="search-opt-name">' + escHtml(p.name) + '</div><div class="search-opt-meta">' + escHtml(p.code) + ' • Stok: ' + fmtQtyNum_(p.stock) + ' ' + escHtml(p.unit || 'pcs') + ' • HPP: ' + rupiah(p.hpp) + '</div></div></button>';
         }).join('') : '<div class="search-empty">Tidak ditemukan.</div>';
         dd.classList.remove('hidden');
       });
@@ -2325,48 +2762,62 @@
         $('mutSkuSelected').value = p.code;
         $('mutSearchInput').value = p.name;
         $('mutSearchDrop').classList.add('hidden');
-        $('mutSelectedInfo').textContent = 'Terpilih: ' + p.name + ' (' + p.code + ') • Stok: ' + p.stock + ' • HPP: ' + rupiah(p.hpp);
+        $('mutSelectedInfo').textContent = 'Terpilih: ' + p.name + ' (' + p.code + ') • Stok: ' + fmtQtyNum_(p.stock) + ' ' + (p.unit || 'pcs') + ' • HPP: ' + rupiah(p.hpp);
         updateMutPreview();
       });
 
       $('mutForm').addEventListener('submit', async function (e) {
         e.preventDefault();
         var sku = $('mutSkuSelected').value;
-        var jenis = $('mutJenis').value;
-        var qty = Number($('mutQty').value) || 0;
-        var beli = Number($('mutNominal').value) || 0;
-        if (!sku) { alert('Pilih barang dulu dari hasil pencarian.'); return; }
-        if (qty <= 0) { alert('Jumlah wajib > 0.'); return; }
-        if (jenis === 'MASUK_BELI' && beli <= 0) { alert('Harga beli satuan wajib > 0.'); return; }
+        var c = getMutCalc_();
+        if (!sku || !c.pr) { alert('Pilih barang dulu dari hasil pencarian.'); return; }
+        if (c.packErr) { alert(c.packErr); return; }
+        if (!isFinite(c.qtyDasar) || c.qtyDasar <= 0) { alert('Jumlah wajib > 0.'); return; }
+        if (!c.isW && Math.abs(c.qtyDasar - Math.round(c.qtyDasar)) > 1e-6) {
+          alert('Produk bersatuan "' + c.unitLbl + '" harus memakai bilangan bulat.');
+          return;
+        }
+        var qtyFinal = c.isW ? bulatQty_(c.qtyDasar) : Math.round(c.qtyDasar);
+        if (c.jenis === 'MASUK_BELI' && c.totalNilai <= 0) { alert('Nominal harga beli wajib > 0.'); return; }
+
+        var catUser = $('mutCatatan').value.trim();
+        var catatanFinal = c.packNote
+          ? (catUser ? c.packNote + ' • ' + catUser : c.packNote)
+          : catUser;
 
         if (gasUrl) {
           setBusy(true, 'Mencatat mutasi stok ke Sheets...');
           try {
             var res = await gasPost({
-              action: 'stockMutation', pin: sessionAdminPin, jenis: jenis, sku: sku, qty: qty,
-              nominalUnit: beli, refId: $('mutRef').value, catatan: $('mutCatatan').value, petugas: $('mutPetugas').value
+              action: 'stockMutation', pin: sessionAdminPin, jenis: c.jenis, sku: sku, qty: qtyFinal,
+              nominalUnit: c.nominalUnit,
+              totalNilai: c.jenis === 'MASUK_BELI' ? c.totalNilai : null,
+              refId: $('mutRef').value.trim(), catatan: catatanFinal, petugas: $('mutPetugas').value.trim() || 'Admin'
             });
             applyServerState(res);
             alert('Mutasi stok tersimpan di Google Sheets!');
           } catch (err) { alert('Gagal mutasi: ' + err.message); }
           setBusy(false);
         } else {
-          var pr = findProduct(sku);
-          if (pr) {
-            if (jenis === 'MASUK_BELI') {
-              pr.hpp = (pr.stock <= 0 || pr.hpp <= 0) ? beli : ((pr.stock * pr.hpp) + (qty * beli)) / (pr.stock + qty);
-              pr.stock += qty;
-            } else if (jenis === 'OPNAME_PLUS' || jenis === 'RETUR_JUAL') pr.stock += qty;
-            else {
-              pr.stock -= qty;
-              if (jenis === 'KELUAR_RUSAK') db.summary.rusak = (db.summary.rusak||0) + qty * pr.hpp;
-              if (jenis === 'KELUAR_HILANG') db.summary.hilang = (db.summary.hilang||0) + qty * pr.hpp;
-              if (jenis === 'KELUAR_PRIBADI') db.summary.pribadi = (db.summary.pribadi||0) + qty * pr.hpp;
-            }
+          var pr = c.pr;
+          if (c.jenis === 'MASUK_BELI') {
+            var oldVal = pr.stock > 0 && pr.hpp > 0 ? pr.stock * pr.hpp : 0;
+            var newStok = bulatQty_(pr.stock + qtyFinal);
+            pr.hpp = newStok > 0 ? (oldVal + c.totalNilai) / newStok : c.nominalUnit;
+            pr.stock = newStok;
+          } else if (c.jenis === 'OPNAME_PLUS' || c.jenis === 'RETUR_JUAL') {
+            pr.stock = bulatQty_(pr.stock + qtyFinal);
+          } else {
+            pr.stock = bulatQty_(pr.stock - qtyFinal);
+            if (c.jenis === 'KELUAR_RUSAK') db.summary.rusak = (db.summary.rusak||0) + Math.round(qtyFinal * pr.hpp);
+            if (c.jenis === 'KELUAR_HILANG') db.summary.hilang = (db.summary.hilang||0) + Math.round(qtyFinal * pr.hpp);
+            if (c.jenis === 'KELUAR_PRIBADI') db.summary.pribadi = (db.summary.pribadi||0) + Math.round(qtyFinal * pr.hpp);
           }
           recomputeLocalSummary(); saveLocal(); renderAdminAll(); alert('Mutasi demo tersimpan lokal!');
         }
-        $('mutQty').value = ''; $('mutNominal').value = ''; $('mutRef').value = ''; $('mutCatatan').value = '';
+        $('mutPackCount').value = ''; $('mutPackSize').value = ''; $('mutPackName').value = '';
+        $('mutQty').disabled = false; $('mutQty').value = '';
+        $('mutNominal').value = ''; $('mutRef').value = ''; $('mutCatatan').value = '';
         updateMutPreview();
       });
 
@@ -2394,13 +2845,16 @@
       /* ============ TAMBAH / EDIT PRODUK + TIER GROSIR ============ */
       function renderProdTiers(sku) {
         var list = getProductTiers(sku);
+        var pr = findProduct(sku);
+        var u = pr ? (pr.unit || 'pcs') : 'pcs';
+        $('tierMinQtyLabel').textContent = 'Min Qty (' + u + ')';
         $('prodTierList').innerHTML = list.length ? list.map(function (t) {
           return '<div class="card-row" style="padding:8px 10px;margin-bottom:6px;">' +
-            '<div style="font-size:13px;"><strong>≥ ' + t.minQty + ' pcs</strong> → ' + rupiah(t.price) + '<br><span style="color:var(--muted);">' + escHtml(t.note) + '</span></div>' +
-            '<button type="button" class="btn-sm" style="background:var(--red-bg);color:var(--red);" data-deltier="' + escHtml(t.id) + '">Hapus</button>' +
-          '</div>';
-        }).join('') : '<div style="font-size:13px;color:var(--muted);">Belum ada aturan harga grosir.</div>';
-      }
+          '<div style="font-size:13px;"><strong>≥ ' + fmtQtyNum_(t.minQty) + ' ' + escHtml(u) + '</strong> → ' + rupiah(t.price) + '<br><span style="color:var(--muted);">' + escHtml(t.note) + '</span></div>' +
+          '<button type="button" class="btn-sm" style="background:var(--red-bg);color:var(--red);" data-deltier="' + escHtml(t.id) + '">Hapus</button>' +
+        '</div>';
+      }).join('') : '<div style="font-size:13px;color:var(--muted);">Belum ada aturan harga grosir.</div>';
+    }
 
       $('btnAddProduct').addEventListener('click', function () {
         $('prodModalTitle').textContent = 'Tambah Produk Baru';
@@ -2443,12 +2897,24 @@
         if (!oldCode && /^\d{12}$/.test(raw)) { var g = normalizeAndValidateGS1(raw, 'upc_a'); if (g.ok) sku = g.code; }
         else if (!oldCode && !/^\d+$/.test(raw)) sku = raw.toUpperCase();
 
+       var unitVal = $('prodUnit').value.trim() || 'pcs';
+        var isWProd = isWeightUnit_(unitVal);
+        var minStk = parseQtyId_($('prodMinStock').value || '0');
+        var initQty = oldCode ? 0 : parseQtyId_($('prodInitQty').value || '0');
+        if (!isFinite(minStk) || minStk < 0) { alert('Stok minimum tidak valid.'); return; }
+        if (!oldCode && (!isFinite(initQty) || initQty < 0)) { alert('Stok awal tidak valid.'); return; }
+        if (!oldCode && !isWProd && Math.abs(initQty - Math.round(initQty)) > 1e-6) {
+        alert('Stok awal untuk satuan "' + unitVal + '" wajib bilangan bulat.'); return;
+        }
         var payload = {
-          action: 'saveProduct', pin: sessionAdminPin, isEdit: Boolean(oldCode), sku: sku,
-          name: $('prodName').value.trim(), unit: $('prodUnit').value.trim() || 'pcs',
-          price: Number($('prodPrice').value) || 0, minStock: Number($('prodMinStock').value) || 0,
-          status: $('prodStatus').value, initialQty: Number($('prodInitQty').value) || 0, initialHpp: Number($('prodInitHpp').value) || 0
-        };
+        action: 'saveProduct', pin: sessionAdminPin, isEdit: Boolean(oldCode), sku: sku,
+        name: $('prodName').value.trim(), unit: unitVal,
+        price: Number($('prodPrice').value) || 0,
+        minStock: isWProd ? bulatQty_(minStk) : Math.round(minStk),
+        status: $('prodStatus').value,
+        initialQty: isWProd ? bulatQty_(initQty) : Math.round(initQty),
+        initialHpp: Number($('prodInitHpp').value) || 0
+      };
         if (gasUrl) {
           setBusy(true, 'Menyimpan produk ke Sheets...');
           try { var res = await gasPost(payload); applyServerState(res); $('modalProduct').classList.add('hidden'); }
@@ -2468,10 +2934,16 @@
 
       $('btnAddTier').addEventListener('click', async function () {
         var sku = $('prodEditOldCode').value;
-        var minQty = Number($('tierMinQty').value) || 0;
+        var prTier = findProduct(sku);
+        var isWTier = prTier ? isWeightUnit_(prTier.unit) : false;
+        var minQty = parseQtyId_($('tierMinQty').value);
         var price = Number($('tierPrice').value) || 0;
         var note = $('tierNote').value.trim();
-        if (!sku || minQty < 2 || price <= 0) { alert('Min Qty wajib ≥ 2 dan harga satuan > 0.'); return; }
+        if (!sku || !isFinite(minQty) || price <= 0 || (isWTier ? minQty <= 0 : (minQty < 2 || Math.abs(minQty - Math.round(minQty)) > 1e-6))) {
+          alert(isWTier ? 'Min Qty wajib > 0 dan harga satuan > 0.' : 'Min Qty wajib bilangan bulat ≥ 2 dan harga satuan > 0.');
+          return;
+        }
+        minQty = isWTier ? bulatQty_(minQty) : Math.round(minQty);
         if (gasUrl) {
           setBusy(true, 'Menambah aturan grosir...');
           try { var res = await gasPost({ action: 'saveTier', pin: sessionAdminPin, sku: sku, minQty: minQty, price: price, note: note }); applyServerState(res); renderProdTiers(sku); }
@@ -2571,6 +3043,29 @@ function bulatQty_(val) {
   var n = Number(val);
   return isFinite(n) ? Math.round(n * 1000) / 1000 : 0;
 }
+function isWeightUnit_(unit) {
+     return String(unit || '').trim().toLowerCase() === 'kg';
+   }
+
+   function fmtQtyNum_(val) {
+     return bulatQty_(val).toLocaleString('id-ID', { maximumFractionDigits: 3 });
+   }
+
+   function fmtQtyCart_(qty, unit) {
+     var q = bulatQty_(qty);
+     if (isWeightUnit_(unit)) {
+       return q < 1 ? (Math.round(q * 1000) + ' g') : (fmtQtyNum_(q) + ' kg');
+     }
+     return fmtQtyNum_(q);
+   }
+
+   function resetSubOverride_(item) {
+     if (item && item.overrideSubtotal != null) {
+       item.overrideSubtotal = null;
+       item.overridePrice = null;
+       item.overrideReason = 'Tidak Ada';
+     }
+   }
       /* ============ KASBON & PIUTANG ============ */
     function fmtRpPiutang(n) {
       return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
@@ -2611,8 +3106,12 @@ function bulatQty_(val) {
 
       if (isNonLunas) {
         $('cashSection').classList.add('hidden');
-      } else if ($('btnMethodCash').classList.contains('active')) {
-        $('cashSection').classList.remove('hidden');
+        $('btnConfirmPay').disabled = false;
+      } else {
+        if ($('btnMethodCash').classList.contains('active')) {
+          $('cashSection').classList.remove('hidden');
+        }
+        updatePayChange();
       }
       hitungInfoKasbon();
     }
