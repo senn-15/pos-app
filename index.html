@@ -1051,6 +1051,7 @@
         <div class="chip-row hidden" id="qtyUnitGroup">
           <button type="button" class="btn-chip active" data-qunit="kg">kg</button>
           <button type="button" class="btn-chip" data-qunit="gram">gram</button>
+          <button type="button" class="btn-chip hidden" data-qunit="biji">biji</button>
         </div>
 
         <div class="field">
@@ -1270,8 +1271,10 @@
             cart[i].unit = pr.unit || 'pcs';
             cart[i].normalPrice = Number(pr.price) || 0;
             cart[i].hpp = Number(pr.hpp) || 0;
-          }
+            cart[i].butirPerKg = Number(pr.butirPerKg) || 0;
+            cart[i].hargaPerBiji = Number(pr.hargaPerBiji) || 0;
         }
+      }
         renderCart();
         if (!$('viewAdmin').classList.contains('hidden')) renderAdminAll();
       }
@@ -1703,6 +1706,8 @@
           cart.push({
             code: prod.code, name: prod.name, unit: prod.unit || 'pcs',
             normalPrice: Number(prod.price) || 0, hpp: Number(prod.hpp) || 0,
+            butirPerKg: Number(prod.butirPerKg) || 0,
+            hargaPerBiji: Number(prod.hargaPerBiji) || 0,
             qty: 1, unitInput: prod.unit || 'pcs', qtyInput: 1,
             overridePrice: null, overrideSubtotal: null, overrideReason: 'Tidak Ada'
           });
@@ -1742,9 +1747,9 @@
             var priceLine = (ln.dealPrice !== it.normalPrice)
               ? '<span class="strike">' + rupiah(it.normalPrice) + '</span>' + rupiah(ln.dealPrice) + '/' + escHtml(it.unit)
               : rupiah(ln.dealPrice) + '/' + escHtml(it.unit);
-            var weightNote = (isWeightUnit_(it.unit) && bulatQty_(it.qty) < 1)
-              ? fmtQtyNum_(it.qty) + ' kg • '
-              : '';
+            var weightNote = (it.unitInput === 'biji' && Number(it.qtyInput) > 0)
+            ? fmtQtyNum_(it.qty) + ' kg • '
+            : ((isWeightUnit_(it.unit) && bulatQty_(it.qty) < 1) ? fmtQtyNum_(it.qty) + ' kg • ' : '');
             var tags = '';
             if (ln.isTierApplied) tags += '<span class="pill-tag pill-tier">Grosir ≥' + fmtQtyNum_(ln.tierMinQty) + ' ' + escHtml(it.unit) + '</span>';
             if (ln.isDiscount) tags += '<span class="pill-tag pill-disc">Harga Diskon</span>';
@@ -1764,7 +1769,7 @@
                 '<div class="cart-item-controls">' +
                   '<div class="qty-box">' +
                     '<button type="button" class="btn-qty" data-act="dec" data-code="' + escHtml(it.code) + '">−</button>' +
-                    '<button type="button" class="btn-qty-val" data-act="qty" data-code="' + escHtml(it.code) + '" title="Ketuk untuk ubah jumlah/berat">' + escHtml(fmtQtyCart_(it.qty, it.unit)) + '</button>' +
+                    '<button type="button" class="btn-qty-val" data-act="qty" data-code="' + escHtml(it.code) + '" title="Ketuk untuk ubah jumlah/berat">' + escHtml(fmtQtyCart_(it.qty, it.unit, it.unitInput, it.qtyInput)) + '</button>' +
                     '<button type="button" class="btn-qty" data-act="inc" data-code="' + escHtml(it.code) + '">+</button>' +
                   '</div>' +
                   '<div class="cart-actions-right">' +
@@ -1795,22 +1800,34 @@
         if (idx < 0) return;
 
         if (act === 'inc') {
+        if (cart[idx].unitInput === 'biji' && hasPieceMode_(cart[idx])) {
+          applyBijiQtyToItem_(cart[idx], (Number(cart[idx].qtyInput) || 1) + 1);
+        } else {
           cart[idx].qty = bulatQty_(cart[idx].qty + 1);
           cart[idx].unitInput = cart[idx].unit;
           cart[idx].qtyInput = cart[idx].qty;
           resetSubOverride_(cart[idx]);
-          renderCart();
-        } else if (act === 'dec') {
-          if (cart[idx].qty > 1) {
-            cart[idx].qty = bulatQty_(cart[idx].qty - 1);
-            cart[idx].unitInput = cart[idx].unit;
-            cart[idx].qtyInput = cart[idx].qty;
-            resetSubOverride_(cart[idx]);
+        }
+        renderCart();
+      } else if (act === 'dec') {
+        if (cart[idx].unitInput === 'biji' && hasPieceMode_(cart[idx])) {
+          var curBiji = Math.round(Number(cart[idx].qtyInput) || 1);
+          if (curBiji > 1) {
+            applyBijiQtyToItem_(cart[idx], curBiji - 1);
             renderCart();
           } else {
             openConfirm('Hapus Barang?', 'Hapus "' + cart[idx].name + '" dari keranjang?', function () { cart.splice(idx, 1); renderCart(); });
           }
-        } else if (act === 'del') {
+        } else if (cart[idx].qty > 1) {
+          cart[idx].qty = bulatQty_(cart[idx].qty - 1);
+          cart[idx].unitInput = cart[idx].unit;
+          cart[idx].qtyInput = cart[idx].qty;
+          resetSubOverride_(cart[idx]);
+          renderCart();
+        } else {
+          openConfirm('Hapus Barang?', 'Hapus "' + cart[idx].name + '" dari keranjang?', function () { cart.splice(idx, 1); renderCart(); });
+        }
+      } else if (act === 'del') {
           openConfirm('Hapus Barang?', 'Hapus "' + cart[idx].name + '" dari keranjang?', function () { cart.splice(idx, 1); renderCart(); });
         } else if (act === 'ovr') {
           openOverrideModal(cart[idx]);
@@ -1826,100 +1843,159 @@
       }
 
       function computeQtyPreview_() {
-        var item = getQtyModalItem_();
-        if (!item) return null;
-        var raw = $('qtyModalInput').value.trim();
-        var q = raw ? parseQtyId_(raw) : NaN;
-        var isW = isWeightUnit_(item.unit);
+      var item = getQtyModalItem_();
+      if (!item) return null;
+      var raw = $('qtyModalInput').value.trim();
+      var q = raw ? parseQtyId_(raw) : NaN;
+      var isW = isWeightUnit_(item.unit);
 
-        if (!isFinite(q) || q <= 0) {
-          $('qtyPreviewVal').textContent = '-';
-          $('qtyPreviewSub').textContent = 'Masukkan angka lebih dari 0';
-          return null;
-        }
-
-        if (!isW && Math.abs(q - Math.round(q)) > 1e-6) {
-          $('qtyPreviewVal').textContent = 'Tidak Valid';
-          $('qtyPreviewSub').textContent = 'Produk bersatuan "' + item.unit + '" wajib bilangan bulat.';
-          return null;
-        }
-
-        var qtyDasar = isW
-          ? (qtyUnitMode === 'gram' ? bulatQty_(q / 1000) : bulatQty_(q))
-          : Math.round(q);
-
-        if (qtyDasar <= 0) {
-          $('qtyPreviewVal').textContent = '-';
-          $('qtyPreviewSub').textContent = 'Minimal 1 gram (0,001 kg).';
-          return null;
-        }
-
-        var auto = getAutoTierPrice(item.code, qtyDasar, item.normalPrice);
-        var est = Math.round(qtyDasar * auto.price);
-        var pr = findProduct(item.code);
-        var warn = (pr && qtyDasar > Number(pr.stock || 0)) ? ' • Melebihi stok (' + fmtQtyNum_(pr.stock) + ')' : '';
-
-        if (isW && qtyUnitMode === 'gram') {
-          $('qtyPreviewVal').textContent = fmtQtyNum_(qtyDasar) + ' kg';
-          $('qtyPreviewSub').textContent = fmtQtyNum_(q) + ' gram = ' + fmtQtyNum_(qtyDasar) + ' kg • Est. ' + rupiah(est) + warn;
-        } else {
-          $('qtyPreviewVal').textContent = fmtQtyNum_(qtyDasar) + ' ' + item.unit;
-          $('qtyPreviewSub').textContent = 'Est. ' + rupiah(est) + (auto.minQty > 0 && auto.price < item.normalPrice ? ' (Harga Grosir)' : '') + warn;
-        }
-        return { qtyDasar: qtyDasar, qtyInput: q, unitMode: isW ? qtyUnitMode : (item.unit || 'pcs') };
+      if (!isFinite(q) || q <= 0) {
+        $('qtyPreviewVal').textContent = '-';
+        $('qtyPreviewSub').textContent = 'Masukkan angka lebih dari 0';
+        return null;
       }
+
+      if (isW && qtyUnitMode === 'biji') {
+        if (!hasPieceMode_(item)) {
+          $('qtyPreviewVal').textContent = 'Tidak Tersedia';
+          $('qtyPreviewSub').textContent = 'Butir_Per_Kg dan Harga_Per_Biji belum diatur.';
+          return null;
+        }
+        if (Math.abs(q - Math.round(q)) > 1e-6) {
+          $('qtyPreviewVal').textContent = 'Tidak Valid';
+          $('qtyPreviewSub').textContent = 'Jumlah biji wajib bilangan bulat.';
+          return null;
+        }
+        var cnt = Math.round(q);
+        var qtyKgBiji = bulatQty_(cnt / Number(item.butirPerKg));
+        if (qtyKgBiji <= 0) {
+          $('qtyPreviewVal').textContent = '-';
+          $('qtyPreviewSub').textContent = 'Minimal 1 biji.';
+          return null;
+        }
+        var estBiji = Math.round(cnt * Number(item.hargaPerBiji));
+        var prB = findProduct(item.code);
+        var warnB = (prB && qtyKgBiji > Number(prB.stock || 0)) ? ' • Melebihi stok (' + fmtQtyNum_(prB.stock) + ' kg)' : '';
+        $('qtyPreviewVal').textContent = cnt + ' biji';
+        $('qtyPreviewSub').textContent = '≈ ' + fmtQtyNum_(qtyKgBiji) + ' kg • Total ' + rupiah(estBiji) + ' (' + rupiah(item.hargaPerBiji) + '/biji)' + warnB;
+        return { qtyDasar: qtyKgBiji, qtyInput: cnt, unitMode: 'biji' };
+      }
+
+      if (!isW && Math.abs(q - Math.round(q)) > 1e-6) {
+        $('qtyPreviewVal').textContent = 'Tidak Valid';
+        $('qtyPreviewSub').textContent = 'Produk bersatuan "' + item.unit + '" wajib bilangan bulat.';
+        return null;
+      }
+
+      var qtyDasar = isW
+        ? (qtyUnitMode === 'gram' ? bulatQty_(q / 1000) : bulatQty_(q))
+        : Math.round(q);
+
+      if (qtyDasar <= 0) {
+        $('qtyPreviewVal').textContent = '-';
+        $('qtyPreviewSub').textContent = 'Minimal 1 gram (0,001 kg).';
+        return null;
+      }
+
+      var auto = getAutoTierPrice(item.code, qtyDasar, item.normalPrice);
+      var est = Math.round(qtyDasar * auto.price);
+      var pr = findProduct(item.code);
+      var warn = (pr && qtyDasar > Number(pr.stock || 0)) ? ' • Melebihi stok (' + fmtQtyNum_(pr.stock) + ')' : '';
+
+      if (isW && qtyUnitMode === 'gram') {
+        $('qtyPreviewVal').textContent = fmtQtyNum_(qtyDasar) + ' kg';
+        $('qtyPreviewSub').textContent = fmtQtyNum_(q) + ' gram = ' + fmtQtyNum_(qtyDasar) + ' kg • Est. ' + rupiah(est) + warn;
+      } else {
+        $('qtyPreviewVal').textContent = fmtQtyNum_(qtyDasar) + ' ' + item.unit;
+        $('qtyPreviewSub').textContent = 'Est. ' + rupiah(est) + (auto.minQty > 0 && auto.price < item.normalPrice ? ' (Harga Grosir)' : '') + warn;
+      }
+      return { qtyDasar: qtyDasar, qtyInput: q, unitMode: isW ? qtyUnitMode : (item.unit || 'pcs') };
+    }
 
       function syncQtyUnitChips_(isW) {
-        $('qtyUnitGroup').classList.toggle('hidden', !isW);
-        var btns = $('qtyUnitGroup').querySelectorAll('button[data-qunit]');
-        for (var i = 0; i < btns.length; i++) {
-          btns[i].classList.toggle('active', btns[i].getAttribute('data-qunit') === qtyUnitMode);
-        }
-        $('qtyModalLabel').textContent = isW
-          ? (qtyUnitMode === 'gram' ? 'Berat dalam gram (Contoh: 250 atau 400)' : 'Berat dalam kg (Contoh: 1 atau 0,5)')
-          : 'Jumlah (' + (getQtyModalItem_() ? getQtyModalItem_().unit : 'pcs') + ')';
+      var item = getQtyModalItem_();
+      var allowBiji = isW && hasPieceMode_(item);
+      $('qtyUnitGroup').classList.toggle('hidden', !isW);
+      var btns = $('qtyUnitGroup').querySelectorAll('button[data-qunit]');
+      for (var i = 0; i < btns.length; i++) {
+        var qu = btns[i].getAttribute('data-qunit');
+        if (qu === 'biji') btns[i].classList.toggle('hidden', !allowBiji);
+        btns[i].classList.toggle('active', qu === qtyUnitMode);
       }
+      if (isW && qtyUnitMode === 'biji') {
+        $('qtyModalLabel').textContent = 'Jumlah dalam biji (Contoh: 2 atau 5)';
+        $('qtyModalInput').setAttribute('inputmode', 'numeric');
+      } else if (isW) {
+        $('qtyModalLabel').textContent = qtyUnitMode === 'gram'
+          ? 'Berat dalam gram (Contoh: 250 atau 400)'
+          : 'Berat dalam kg (Contoh: 1 atau 0,5)';
+        $('qtyModalInput').setAttribute('inputmode', 'decimal');
+      } else {
+        $('qtyModalLabel').textContent = 'Jumlah (' + (item ? item.unit : 'pcs') + ')';
+        $('qtyModalInput').setAttribute('inputmode', 'numeric');
+      }
+    }
 
       function openQtyModal(item) {
-        editingQtyCode = item.code;
-        var isW = isWeightUnit_(item.unit);
-        var pr = findProduct(item.code);
-        $('qtyItemName').textContent = item.name;
-        $('qtyItemMeta').textContent = 'Stok saat ini: ' + (pr ? fmtQtyNum_(pr.stock) : '?') + ' ' + item.unit + ' • Normal: ' + rupiah(item.normalPrice) + '/' + item.unit;
+      editingQtyCode = item.code;
+      var isW = isWeightUnit_(item.unit);
+      var pr = findProduct(item.code);
+      if (pr) {
+        item.butirPerKg = Number(pr.butirPerKg) || 0;
+        item.hargaPerBiji = Number(pr.hargaPerBiji) || 0;
+      }
+      var pieceInfo = hasPieceMode_(item)
+        ? ' • Ecer: ' + rupiah(item.hargaPerBiji) + '/biji (' + fmtQtyNum_(item.butirPerKg) + '/kg)'
+        : '';
+      $('qtyItemName').textContent = item.name;
+      $('qtyItemMeta').textContent = 'Stok saat ini: ' + (pr ? fmtQtyNum_(pr.stock) : '?') + ' ' + item.unit + ' • Normal: ' + rupiah(item.normalPrice) + '/' + item.unit + pieceInfo;
 
-        if (isW && (item.unitInput === 'gram' || bulatQty_(item.qty) < 1)) {
-          qtyUnitMode = 'gram';
-          $('qtyModalInput').value = String(Math.round(bulatQty_(item.qty) * 1000));
-        } else if (isW) {
-          qtyUnitMode = 'kg';
-          $('qtyModalInput').value = String(bulatQty_(item.qty)).replace('.', ',');
-        } else {
-          qtyUnitMode = item.unit || 'pcs';
-          $('qtyModalInput').value = String(Math.round(item.qty));
-        }
-        syncQtyUnitChips_(isW);
+      if (isW && hasPieceMode_(item) && item.unitInput === 'biji') {
+        qtyUnitMode = 'biji';
+        $('qtyModalInput').value = String(Math.max(1, Math.round(Number(item.qtyInput) || 1)));
+      } else if (isW && (item.unitInput === 'gram' || bulatQty_(item.qty) < 1)) {
+        qtyUnitMode = 'gram';
+        $('qtyModalInput').value = String(Math.round(bulatQty_(item.qty) * 1000));
+      } else if (isW) {
+        qtyUnitMode = 'kg';
+        $('qtyModalInput').value = String(bulatQty_(item.qty)).replace('.', ',');
+      } else {
+        qtyUnitMode = item.unit || 'pcs';
+        $('qtyModalInput').value = String(Math.round(item.qty));
+      }
+      syncQtyUnitChips_(isW);
         computeQtyPreview_();
         $('modalQty').classList.remove('hidden');
         setTimeout(function () { $('qtyModalInput').focus(); $('qtyModalInput').select(); }, 80);
       }
 
       $('qtyUnitGroup').addEventListener('click', function (e) {
-        var btn = e.target.closest('button[data-qunit]'); if (!btn) return;
-        var next = btn.getAttribute('data-qunit');
-        if (next === qtyUnitMode) return;
-        var raw = $('qtyModalInput').value.trim();
-        var q = raw ? parseQtyId_(raw) : NaN;
-        if (isFinite(q) && q > 0) {
-          if (qtyUnitMode === 'kg' && next === 'gram') {
-            $('qtyModalInput').value = String(Math.round(q * 1000));
-          } else if (qtyUnitMode === 'gram' && next === 'kg') {
-            $('qtyModalInput').value = String(bulatQty_(q / 1000)).replace('.', ',');
-          }
+      var btn = e.target.closest('button[data-qunit]'); if (!btn) return;
+      var next = btn.getAttribute('data-qunit');
+      if (next === qtyUnitMode) return;
+      var item = getQtyModalItem_();
+      var bpk = item ? Number(item.butirPerKg) || 0 : 0;
+      var raw = $('qtyModalInput').value.trim();
+      var q = raw ? parseQtyId_(raw) : NaN;
+      if (isFinite(q) && q > 0) {
+        if (qtyUnitMode === 'kg' && next === 'gram') {
+          $('qtyModalInput').value = String(Math.round(q * 1000));
+        } else if (qtyUnitMode === 'gram' && next === 'kg') {
+          $('qtyModalInput').value = String(bulatQty_(q / 1000)).replace('.', ',');
+        } else if (next === 'biji' && bpk > 0) {
+          var kgNow = qtyUnitMode === 'gram' ? (q / 1000) : q;
+          $('qtyModalInput').value = String(Math.max(1, Math.round(kgNow * bpk)));
+        } else if (qtyUnitMode === 'biji' && bpk > 0) {
+          var kgFromBiji = bulatQty_(q / bpk);
+          $('qtyModalInput').value = next === 'gram'
+            ? String(Math.round(kgFromBiji * 1000))
+            : String(kgFromBiji).replace('.', ',');
         }
-        qtyUnitMode = next;
-        syncQtyUnitChips_(true);
-        computeQtyPreview_();
-      });
+      }
+      qtyUnitMode = next;
+      syncQtyUnitChips_(true);
+      computeQtyPreview_();
+    });
 
       $('qtyModalInput').addEventListener('input', computeQtyPreview_);
       $('btnCloseQty').addEventListener('click', function () { $('modalQty').classList.add('hidden'); });
@@ -1935,14 +2011,23 @@
         if (isW && qtyUnitMode === 'gram' && res.qtyDasar > 50) {
           if (!confirm('Yakin jual ' + Math.round(res.qtyDasar * 1000) + ' gram (' + fmtQtyNum_(res.qtyDasar) + ' kg)?')) return;
         }
-        var hadSub = (item.overrideSubtotal != null);
+        var wasBiji = (item.unitInput === 'biji');
+      var hadSub = (item.overrideSubtotal != null);
+      if (res.unitMode === 'biji') {
+        applyBijiQtyToItem_(item, res.qtyInput);
+      } else {
         item.qty = res.qtyDasar;
         item.qtyInput = res.qtyInput;
         item.unitInput = res.unitMode;
         resetSubOverride_(item);
-        $('modalQty').classList.add('hidden');
-        renderCart();
-        if (hadSub) setStatus('warn', 'Harga Manual Direset', 'Berat berubah — silakan atur ulang harga manual jika perlu.');
+      }
+      $('modalQty').classList.add('hidden');
+      renderCart();
+      if (hadSub && !wasBiji && res.unitMode !== 'biji') {
+        setStatus('warn', 'Harga Manual Direset', 'Berat berubah — silakan atur ulang harga manual jika perlu.');
+      } else if (wasBiji && res.unitMode !== 'biji') {
+        setStatus('warn', 'Mode Kembali ke ' + res.unitMode, 'Harga dihitung ulang mengikuti harga per kg.');
+      }
       });
 
       /* ============ MODAL OVERRIDE HARGA ============ */
@@ -1980,7 +2065,7 @@
         if (!item) return null;
         var c = getOvrCalc_(item);
         if (ovrMode === 'subtotal') {
-          $('ovrPreviewLabel').textContent = 'HARGA JADI (' + fmtQtyCart_(item.qty, item.unit) + ')';
+          $('ovrPreviewLabel').textContent = 'HARGA JADI (' + fmtQtyCart_(item.qty, item.unit, item.unitInput, item.qtyInput) + ')';
           $('ovrPreviewPrice').textContent = rupiah(c.subtotal);
           $('ovrPreviewSub').textContent = 'Standar: ' + rupiah(c.stdSubtotal) + ' • ≈ ' + rupiah(c.unitPrice) + '/' + item.unit;
         } else {
@@ -1997,7 +2082,7 @@
         editingOvrCode = item.code;
         var ln = computeCartLine(item);
         $('ovrItemName').textContent = item.name;
-        $('ovrMeta').textContent = 'Qty: ' + fmtQtyCart_(item.qty, item.unit) + ' • Standar: ' + rupiah(ln.stdSubtotal) + ' (' + rupiah(ln.tierPrice) + '/' + item.unit + ')';
+        $('ovrMeta').textContent = 'Qty: ' + fmtQtyCart_(item.qty, item.unit, item.unitInput, item.qtyInput) + ' • Standar: ' + rupiah(ln.stdSubtotal) + ' (' + rupiah(ln.tierPrice) + '/' + item.unit + ')';
 
         if (item.overrideSubtotal != null || (isWeightUnit_(item.unit) && bulatQty_(item.qty) < 1 && item.overridePrice == null)) {
           ovrMode = 'subtotal';
@@ -3010,18 +3095,37 @@ function bulatQty_(val) {
 function isWeightUnit_(unit) {
      return String(unit || '').trim().toLowerCase() === 'kg';
    }
-
+    
    function fmtQtyNum_(val) {
      return bulatQty_(val).toLocaleString('id-ID', { maximumFractionDigits: 3 });
    }
 
-   function fmtQtyCart_(qty, unit) {
-     var q = bulatQty_(qty);
-     if (isWeightUnit_(unit)) {
-       return q < 1 ? (Math.round(q * 1000) + ' g') : (fmtQtyNum_(q) + ' kg');
-     }
-     return fmtQtyNum_(q);
-   }
+   function hasPieceMode_(obj) {
+  return Boolean(obj) && isWeightUnit_(obj.unit) && Number(obj.butirPerKg) > 0 && Number(obj.hargaPerBiji) > 0;
+}
+
+function applyBijiQtyToItem_(item, n) {
+  var count = Math.max(1, Math.round(Number(n) || 0));
+  var qtyKg = bulatQty_(count / Number(item.butirPerKg));
+  var totalTarget = Math.round(count * Number(item.hargaPerBiji));
+  item.qty = qtyKg;
+  item.unitInput = 'biji';
+  item.qtyInput = count;
+  item.overrideSubtotal = totalTarget; // Kunci total flat (tanpa selisih pembulatan Rp 16)
+  item.overridePrice = null;
+  item.overrideReason = 'Ecer ' + count + ' biji';
+}
+
+function fmtQtyCart_(qty, unit, unitInput, qtyInput) {
+  if (unitInput === 'biji' && Number(qtyInput) > 0) {
+    return Math.round(Number(qtyInput)) + ' biji';
+  }
+  var q = bulatQty_(qty);
+  if (isWeightUnit_(unit)) {
+    return q < 1 ? (Math.round(q * 1000) + ' g') : (fmtQtyNum_(q) + ' kg');
+  }
+  return fmtQtyNum_(q);
+}
 
    function resetSubOverride_(item) {
      if (item && item.overrideSubtotal != null) {
